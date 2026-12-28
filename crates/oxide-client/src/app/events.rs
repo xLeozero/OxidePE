@@ -12,6 +12,26 @@ impl ApplicationHandler for App {
         }
     }
 
+    /// Android destroyed the native window. Drop the renderer so its wgpu
+    /// surface does not outlive the window; the next `resumed` builds a fresh
+    /// one while the world, network session, audio and menu state keep going.
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        #[cfg(target_os = "android")]
+        {
+            self.renderer = None;
+            self.surface_sized = false;
+            self.touch_reset();
+            self.gui.release_server_scroll();
+            self.gui.release();
+            if self.gui.release_slider() {
+                self.persist_options();
+            }
+            if let Some(session) = &mut self.remote {
+                session.inventory.cancel_pointer();
+            }
+        }
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         // A failed startup drops the window, but X11 can still deliver its
         // queued events before the loop exits and reports the stored error.
@@ -55,16 +75,25 @@ impl ApplicationHandler for App {
                 crate::fs::android::hide_system_ui();
             }
             WindowEvent::Focused(false) => {
-                #[cfg(target_os = "android")]
-                crate::fs::android::system_ui_may_show();
                 self.gui.release_server_scroll();
                 self.gui.release();
-                if self.gui.screen == gui::Screen::Game && self.captured {
-                    self.gui
-                        .pause(self.remote.as_ref().is_some_and(|s| s.is_local()));
+                // Desktop focus changes pause the game. On Android a system
+                // screenshot or notification briefly takes focus; pausing there
+                // left a menu open after every screenshot, so only clear input.
+                #[cfg(not(target_os = "android"))]
+                {
+                    if self.gui.screen == gui::Screen::Game && self.captured {
+                        self.gui
+                            .pause(self.remote.as_ref().is_some_and(|s| s.is_local()));
+                    }
+                    self.capture(false);
+                    self.keys.clear();
                 }
-                self.capture(false);
-                self.keys.clear();
+                #[cfg(target_os = "android")]
+                {
+                    crate::fs::android::system_ui_may_show();
+                    self.touch_reset();
+                }
                 if self.gui.release_slider() {
                     self.persist_options();
                 }

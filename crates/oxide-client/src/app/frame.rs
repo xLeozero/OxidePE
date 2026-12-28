@@ -613,6 +613,7 @@ impl App {
 
     /// The menu or HUD, the minimap, chat and the container cursor.
     fn build_ui(&mut self, view: &Camera, now: Instant, size: (u32, u32)) {
+        let inventory_shift = self.inventory_shift();
         #[cfg(any(target_arch = "wasm32", target_os = "android"))]
         let touch_ui = self.window.is_some().then(|| self.touch_mesh(size));
         let wheel_ui = self
@@ -773,7 +774,7 @@ impl App {
                 && let Some(ctx) = super::items::context(
                     self.remote.as_ref(),
                     &self.options.username,
-                    &self.keys,
+                    inventory_shift,
                     self.cursor,
                     size,
                 )

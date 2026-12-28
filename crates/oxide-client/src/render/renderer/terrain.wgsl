@@ -398,32 +398,6 @@ fn surface_color(in: VertexOut) -> vec4<f32> {
         }
         return vec4(skin.rgb, skin.a * in.uv_sd.z);
     }
-    // Modes 14-19 were trimmed with the rest of the Android constant budget:
-    // 14/18 sample a sheet (signs, paintings, particles), 16/19 the terrain
-    // atlas directly (RenderBlocks captures such as cactus), 15 a player skin
-    // layer and 17 the item sheet. Grouping them keeps the new literals to
-    // the two range bounds, and they come after the opaque terrain fast path.
-    if m >= 14 && m <= 19 {
-        let k = m - 14;
-        if k == 0 || k == 4 {
-            let sheet = sample_sheet(in.tile, in.uv_sd.xy);
-            if sheet.a < 0.1 { discard; }
-            return vec4(sheet.rgb * in.lit.xyz, select(1.0, sheet.a, k == 4));
-        }
-        if k == 2 || k == 5 {
-            let pixel = sample_terrain_atlas(in.uv_sd.xy);
-            if pixel.a < 0.1 { discard; }
-            return vec4(pixel.rgb * in.lit.xyz, select(1.0, pixel.a, k == 5));
-        }
-        if k == 1 {
-            let skin = player_texel(vec2<i32>(in.uv_sd.xy * 64.0), i32(in.tile));
-            if skin.a < 0.1 { discard; }
-            return vec4(skin.rgb * in.lit.xyz, 1.0);
-        }
-        let item = textureSampleLevel(ui_textures, atlas_sampler, in.uv_sd.xy, 3, 0.0);
-        if item.a < 0.1 { discard; }
-        return vec4(item.rgb * in.lit.xyz, 1.0);
-    }
     var color = vec4(1.0);
     if m == 43 {return vec4(in.tint_hurt.xyz,in.uv_sd.z);
     } else if m == 39 {
@@ -580,6 +554,32 @@ fn surface_color(in: VertexOut) -> vec4<f32> {
     } else if m == 2 {
         // Beta fills liquid sprites at runtime; raw terrain.png contains placeholders.
         color=vec4(1.0);
+    } else if m >= 14 && m <= 19 {
+        // Modes 14-19 were trimmed with the rest of the Android constant
+        // budget: 14/18 sample a sheet (signs, paintings, particles), 16/19
+        // the terrain atlas directly (RenderBlocks captures such as cactus),
+        // 15 a player skin layer and 17 the item sheet. Grouping them keeps
+        // the new literals to the range bounds; a trailing else-if keeps every
+        // common mode above off these checks.
+        let k = m - 14;
+        if k == 0 || k == 4 {
+            let sheet = sample_sheet(in.tile, in.uv_sd.xy);
+            if sheet.a < 0.1 { discard; }
+            return vec4(sheet.rgb * in.lit.xyz, select(1.0, sheet.a, k == 4));
+        }
+        if k == 2 || k == 5 {
+            let pixel = sample_terrain_atlas(in.uv_sd.xy);
+            if pixel.a < 0.1 { discard; }
+            return vec4(pixel.rgb * in.lit.xyz, select(1.0, pixel.a, k == 5));
+        }
+        if k == 1 {
+            let skin = player_texel(vec2<i32>(in.uv_sd.xy * 64.0), i32(in.tile));
+            if skin.a < 0.1 { discard; }
+            return vec4(skin.rgb * in.lit.xyz, 1.0);
+        }
+        let item = textureSampleLevel(ui_textures, atlas_sampler, in.uv_sd.xy, 3, 0.0);
+        if item.a < 0.1 { discard; }
+        return vec4(item.rgb * in.lit.xyz, 1.0);
     }
     if m < 3 {
         return vec4(color.rgb*in.lit.xyz,color.a);

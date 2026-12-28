@@ -244,32 +244,43 @@ impl App {
 
     #[cfg_attr(target_arch = "wasm32", allow(unreachable_code))]
     fn start(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
-        if self.window.is_some() {
+        if self.window.is_some() && self.renderer.is_some() {
             return Ok(());
         }
         #[cfg(target_arch = "wasm32")]
         return self.start_web(event_loop);
-        let icon = image::load_from_memory(include_bytes!("../../../assets/client-icon.png"))?
-            .into_rgba8();
-        let (width, height) = icon.dimensions();
-        let icon = winit::window::Icon::from_rgba(icon.into_raw(), width, height)?;
-        let attributes = Window::default_attributes()
-            .with_title("Minecraft")
-            .with_window_icon(Some(icon));
-        // The benchmark's surface is a fixed number of pixels at any display scaling.
-        let attributes = if self.benchmark.is_some() {
-            attributes
-                .with_inner_size(winit::dpi::PhysicalSize::new(
-                    benchmark::WIDTH,
-                    benchmark::HEIGHT,
-                ))
-                .with_resizable(false)
+        // Android destroys the native window when the activity goes to the
+        // background and sends Resumed again when it returns. Keep the winit
+        // window handle and rebuild only the renderer and its surface, now
+        // that the handle resolves the new native window.
+        let window = if let Some(window) = &self.window {
+            window.clone()
         } else {
-            attributes.with_inner_size(LogicalSize::new(self.options.width, self.options.height))
+            let icon = image::load_from_memory(include_bytes!("../../../assets/client-icon.png"))?
+                .into_rgba8();
+            let (width, height) = icon.dimensions();
+            let icon = winit::window::Icon::from_rgba(icon.into_raw(), width, height)?;
+            let attributes = Window::default_attributes()
+                .with_title("Minecraft")
+                .with_window_icon(Some(icon));
+            // The benchmark's surface is a fixed number of pixels at any display scaling.
+            let attributes = if self.benchmark.is_some() {
+                attributes
+                    .with_inner_size(winit::dpi::PhysicalSize::new(
+                        benchmark::WIDTH,
+                        benchmark::HEIGHT,
+                    ))
+                    .with_resizable(false)
+            } else {
+                attributes.with_inner_size(LogicalSize::new(self.options.width, self.options.height))
+            };
+            let window = Arc::new(event_loop.create_window(attributes)?);
+            self.window = Some(window.clone());
+            window
         };
-        let window = Arc::new(event_loop.create_window(attributes)?);
         let size = window.inner_size();
         self.surface_sized = size.width > 0 && size.height > 0;
+        self.occluded = false;
         let open = |backend| {
             pollster::block_on(Renderer::new_for_window(
                 window.clone(),
@@ -301,6 +312,9 @@ impl App {
         };
         self.window = Some(window);
         self.renderer_opened(renderer);
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
         Ok(())
     }
 
@@ -313,6 +327,8 @@ impl App {
         // A new renderer has none of the emote models' textures.
         emote::model::layers::renderer_replaced();
         self.apply_options(false);
+        // A new minimap texture starts blank until the next frame uploads it.
+        self.minimap.invalidate();
         if self.gui.options.fullscreen {
             self.apply_fullscreen();
         }

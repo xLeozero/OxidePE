@@ -132,6 +132,7 @@ pub enum Setting {
     Brightness,
     DebugWatermark,
     F3Overlay,
+    TouchShift,
     DebugPerformance,
     DisableOsmCosmetics,
     MenuLogo,
@@ -241,12 +242,13 @@ impl Setting {
             Self::MapPlayerMarkerShape | Self::MapPlayerMarkerColor
         )
     }
-    pub const OXIDE: [Self; 5] = [
+    pub const OXIDE: [Self; 6] = [
         Self::MenuLogo,
         Self::DebugWatermark,
         Self::Pet,
         Self::PetAge,
         Self::F3Overlay,
+        Self::TouchShift,
     ];
     pub const MULTIPLAYER: [Self; 9] = [
         Self::ChatVisible,
@@ -444,6 +446,41 @@ impl F3Mode {
         }
     }
 }
+/// How the touch Shift button for quick-transfer clicks behaves: held with
+/// another finger (the default) or tapped on and off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ShiftMode {
+    #[default]
+    Hold,
+    Toggle,
+}
+impl ShiftMode {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Hold => "hold",
+            Self::Toggle => "toggle",
+        }
+    }
+    fn from_key(value: &str) -> Self {
+        if value.trim().eq_ignore_ascii_case("toggle") {
+            Self::Toggle
+        } else {
+            Self::Hold
+        }
+    }
+    pub fn next(self) -> Self {
+        match self {
+            Self::Hold => Self::Toggle,
+            Self::Toggle => Self::Hold,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Hold => "Hold",
+            Self::Toggle => "Toggle",
+        }
+    }
+}
 pub fn logo_text(text: &str) -> String {
     let text: String = text
         .chars()
@@ -461,6 +498,7 @@ pub struct Settings {
     /// The player name, also editable from Multiplayer Settings.
     pub username: String,
     pub f3_overlay: F3Mode,
+    pub touch_shift: ShiftMode,
     pub minimap: bool,
     pub map_zoom: u8,
     pub map_corner: u8,
@@ -659,8 +697,9 @@ impl Default for Settings {
             gamma: 0,
             flight_speed: 10,
             debug_watermark: true,
-            username: "Karmatical0".into(),
+            username: "Player".into(),
             f3_overlay: F3Mode::Off,
+            touch_shift: ShiftMode::Hold,
             debug_performance: false,
             disable_osm_cosmetics: false,
             menu_logo: MenuLogo::Original,
@@ -952,6 +991,7 @@ impl Settings {
             }
             DebugWatermark => format!("F3 Watermark: {}", on(self.debug_watermark)),
             F3Overlay => format!("F3 Overlay: {}", self.f3_overlay.label()),
+            TouchShift => format!("Touch Shift: {}", self.touch_shift.label()),
             Pet => format!("Pet: {}", self.pet.label()),
             PetAge => format!(
                 "Pet Age: {}",
@@ -1176,6 +1216,7 @@ impl Settings {
             DisableOsmCosmetics => self.disable_osm_cosmetics = !self.disable_osm_cosmetics,
             DebugWatermark => self.debug_watermark = !self.debug_watermark,
             F3Overlay => self.f3_overlay = self.f3_overlay.next(),
+            TouchShift => self.touch_shift = self.touch_shift.next(),
             Pet => self.pet = self.pet.next(),
             PetAge => self.pet_kitten = !self.pet_kitten,
             DebugPerformance => self.debug_performance = !self.debug_performance,
@@ -1411,6 +1452,9 @@ impl Settings {
         if let Some(v) = values.get("f3_overlay") {
             s.f3_overlay = F3Mode::from_key(v);
         }
+        if let Some(v) = values.get("touch_shift") {
+            s.touch_shift = ShiftMode::from_key(v);
+        }
         boolean!(pet_kitten, "pet_kitten");
         if let Some(v) = values.get("pet") {
             s.pet = crate::pet::Pet::from_key(v);
@@ -1634,6 +1678,7 @@ impl Settings {
         values.insert("menu_background".into(), self.menu_background.key().into());
         values.insert("username".into(), self.username.clone());
         values.insert("f3_overlay".into(), self.f3_overlay.key().into());
+        values.insert("touch_shift".into(), self.touch_shift.key().into());
         values.insert("pet".into(), self.pet.key().into());
         values.insert("pet_kitten".into(), self.pet_kitten.to_string());
         values.insert(

@@ -472,12 +472,16 @@ pub(super) fn editor_rects(
 ) -> [[f32; 4]; 8] {
     let (edge, size, gap) = (16., 64., 12.);
     let (top, floor) = ([104., 36.], height - 50.);
-    let (right, inner) = (width - edge - size, width - edge - 2. * size - gap);
+    // Same diamond as the in-game controls: Jump bottom, Sneak right, Mine
+    // left, Use top, around the centre of the old four-button block.
+    let radius = (size + gap) / std::f32::consts::SQRT_2;
+    let (cx, cy) = (width - edge - size / 2. - radius, floor - size / 2. - radius);
+    let at = |dx: f32, dy: f32| [cx + dx - size / 2., cy + dy - size / 2., size, size];
     let mut rects = [
-        [right, floor - size, size, size],
-        [inner, floor - size, size, size],
-        [right, floor - 2. * size - gap, size, size],
-        [inner, floor - 2. * size - gap, size, size],
+        at(0., radius),
+        at(radius, 0.),
+        at(-radius, 0.),
+        at(0., -radius),
         [edge + top[0] + gap, edge, top[0], top[1]],
         [edge, edge, top[0], top[1]],
         // The stick: a ring around the place the thumb starts from.

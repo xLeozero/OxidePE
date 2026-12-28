@@ -112,8 +112,8 @@ struct Options {
     /// Join a local/offline-mode Beta 1.7.3 server, e.g. 127.0.0.1:25565.
     #[arg(long, value_name = "HOST:PORT")]
     server: Option<String>,
-    /// Player name, supplied at launch; menus never edit it.
-    #[arg(long, default_value = "Karmatical0", value_parser = parse_username)]
+    /// Player name supplied at launch; the Multiplayer tab can also set it.
+    #[arg(long, default_value = "Player", value_parser = parse_username)]
     username: String,
     /// Override the default textures with a Beta directory, JAR, ZIP, or terrain.png.
     #[arg(long)]
@@ -508,7 +508,13 @@ fn run(
     };
     statistics.add(1000, 1);
     let flight = flight::Flight::lookup(&options.username);
-    let mut auto_login = auto_login::AutoLogin::new(settings::root().join("login-passwords.json"));
+    #[cfg(target_os = "android")]
+    let login_store = crate::fs::android::internal_data_path()
+        .unwrap_or_else(settings::root)
+        .join("login-passwords.json");
+    #[cfg(not(target_os = "android"))]
+    let login_store = settings::root().join("login-passwords.json");
+    let mut auto_login = auto_login::AutoLogin::new(login_store);
     if remote.as_ref().is_some_and(|s| !s.is_local())
         && let Some(address) = &options.server
     {

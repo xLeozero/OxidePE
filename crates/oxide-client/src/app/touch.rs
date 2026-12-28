@@ -22,6 +22,9 @@ enum Button {
     /// Drops the held item (the Q key's job on a keyboard); a fixed square in
     /// the top-right corner with a backspace-style left arrow.
     Drop,
+    /// Quick-transfer modifier for container taps (the desktop Shift click),
+    /// fixed on the left side while a container is open.
+    Shift,
 }
 
 enum Finger {
@@ -54,6 +57,8 @@ enum Finger {
 pub(crate) struct Controls {
     /// A touch has been seen since the mouse was last used.
     pub active: bool,
+    /// Latched state of the container Shift button in Toggle mode.
+    pub shift_toggled: bool,
     fingers: HashMap<u64, Finger>,
 }
 
@@ -85,16 +90,26 @@ impl Layout {
         // Above the hotbar and the hearts and armour over it.
         let floor = height - 42. * scale - 8. * unit;
         let (size, gap, edge) = (64. * unit, 12. * unit, 16. * unit);
-        let (right, inner) = (width - edge - size, width - edge - 2. * size - gap);
         // Top left, clear of the minimap and HowManyItems' panel on the right.
         let top = [104. * unit, 36. * unit];
         let mut buttons = vec![(Button::Pause, [edge, edge, top[0], top[1]])];
         if !container {
+            // Diamond around the old block's centre: Use on top, Mine on the
+            // left, Sneak on the right and Jump at the bottom. The radius keeps
+            // diagonal neighbours at least `gap` apart.
+            let radius = (size + gap) / std::f32::consts::SQRT_2;
+            let (cx, cy) = (
+                width - edge - size / 2. - radius,
+                floor - size / 2. - radius,
+            );
+            let at = |dx: f32, dy: f32| {
+                [cx + dx - size / 2., cy + dy - size / 2., size, size]
+            };
             buttons.extend([
-                (Button::Jump, [right, floor - size, size, size]),
-                (Button::Sneak, [inner, floor - size, size, size]),
-                (Button::Use, [right, floor - 2. * size - gap, size, size]),
-                (Button::Mine, [inner, floor - 2. * size - gap, size, size]),
+                (Button::Jump, at(0., radius)),
+                (Button::Sneak, at(radius, 0.)),
+                (Button::Mine, at(-radius, 0.)),
+                (Button::Use, at(0., -radius)),
                 (
                     Button::Inventory,
                     [edge + top[0] + gap, edge, top[0], top[1]],
@@ -108,6 +123,11 @@ impl Layout {
             // right side for HowManyItems, so it is a gameplay control only.
             let drop = 48. * unit;
             buttons.push((Button::Drop, [width - edge - drop, edge, drop, drop]));
+        } else {
+            // The quick-transfer modifier sits on the left, clear of the
+            // centered container and HowManyItems' panel.
+            let y = (height / 2. - 32. * unit).max(edge + top[1] + gap);
+            buttons.push((Button::Shift, [edge, y, 64. * unit, 64. * unit]));
         }
         let mut stick_home = [edge + (STICK_RADIUS + 16.) * unit, floor - 64. * unit];
         // The editor saves offsets in GUI pixels, the same units the menus draw in.
@@ -118,10 +138,10 @@ impl Layout {
             }
         };
         // The editor indexes Jump, Sneak, Mine, Use, Inventory, Pause, the stick,
-        // then Chat: appending it keeps saved layouts where they were. Drop is
-        // fixed in its corner and has no offset.
+        // then Chat: appending it keeps saved layouts where they were. Drop and
+        // Shift are fixed and have no offsets.
         for (button, rect) in buttons.iter_mut() {
-            if *button == Button::Drop {
+            if matches!(button, Button::Drop | Button::Shift) {
                 continue;
             }
             let index = match button {
@@ -132,7 +152,7 @@ impl Layout {
                 Button::Inventory => 4,
                 Button::Pause => 5,
                 Button::Chat => 7,
-                Button::Drop => unreachable!(),
+                Button::Drop | Button::Shift => unreachable!(),
             };
             shift(rect, offsets.get(index).copied());
         }
@@ -230,6 +250,9 @@ impl App {
 
     fn touch_start(&mut self, id: u64, at: [f32; 2], event_loop: &ActiveEventLoop) {
         let layout = self.touch_layout();
+        if !self.item_browser_active() {
+            self.touch.shift_toggled = false;
+        }
         let game = self.gui.screen == gui::Screen::Game;
         if game && let Some(button) = layout.button(at) {
             self.touch
@@ -380,6 +403,11 @@ impl App {
             Button::Inventory => self.game_key(KeyCode::KeyE, KeyCode::KeyE, event_loop),
             Button::Pause => self.game_key(KeyCode::Escape, KeyCode::Escape, event_loop),
             Button::Drop => self.touch_drop(),
+            Button::Shift => {
+                if self.gui.options.touch_shift == crate::settings::ShiftMode::Toggle {
+                    self.touch.shift_toggled = !self.touch.shift_toggled;
+                }
+            }
             Button::Chat => {}
         }
     }
@@ -400,8 +428,41 @@ impl App {
             }
             Button::Mine => self.left_released(),
             Button::Use => self.right_button(ElementState::Released),
-            Button::Sneak | Button::Inventory | Button::Pause | Button::Chat | Button::Drop => {}
+            Button::Sneak
+            | Button::Inventory
+            | Button::Pause
+            | Button::Chat
+            | Button::Drop
+            | Button::Shift => {}
         }
+    }
+
+    /// Whether the touch Shift modifier is currently held (Hold mode) or latched
+    /// (Toggle mode). Container clicks combine this with the keyboard Shift keys.
+    fn touch_shift_active(&self) -> bool {
+        match self.gui.options.touch_shift {
+            crate::settings::ShiftMode::Hold => self
+                .touch
+                .fingers
+                .values()
+                .any(|finger| matches!(finger, Finger::Button { button: Button::Shift, .. })),
+            crate::settings::ShiftMode::Toggle => self.touch.shift_toggled,
+        }
+    }
+
+    pub(super) fn inventory_shift(&self) -> bool {
+        self.keys.contains(&KeyCode::ShiftLeft)
+            || self.keys.contains(&KeyCode::ShiftRight)
+            || self.touch_shift_active()
+    }
+
+    /// Drop every held touch and movement key, e.g. when Android pauses or the
+    /// app loses focus without opening a menu.
+    pub(super) fn touch_reset(&mut self) {
+        self.touch.fingers.clear();
+        self.keys.clear();
+        self.attacking = false;
+        self.using_item = false;
     }
 
     /// Whether a picked-up stack is waiting on the pointer.
@@ -505,7 +566,9 @@ impl App {
         };
         let sneaking = self.keys.contains(&self.gui.options.bindings[5]);
         for &(button, rect) in &layout.buttons {
-            let lit = held(button) || (button == Button::Sneak && sneaking);
+            let lit = held(button)
+                || (button == Button::Sneak && sneaking)
+                || (button == Button::Shift && self.touch_shift_active());
             if button == Button::Drop {
                 let rect = gui(rect);
                 panel(&mut b, rect, lit, "");
@@ -522,6 +585,7 @@ impl App {
                 Button::Pause => "Pause",
                 Button::Chat => "Chat",
                 Button::Drop => "",
+                Button::Shift => "Shift",
             };
             panel(&mut b, gui(rect), lit, label);
         }

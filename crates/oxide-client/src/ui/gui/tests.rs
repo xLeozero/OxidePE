@@ -1085,6 +1085,26 @@ fn username_is_edited_from_the_multiplayer_tab() {
     assert_eq!(gui.options_tab, MULTIPLAYER_TAB);
 }
 #[test]
+fn touch_shift_setting_is_in_oxide_options() {
+    use crate::settings::Setting;
+    let mut gui = Gui::new(true);
+    gui.open_options();
+    gui.options_category(OXIDE_TAB);
+    gui.options_page = 1;
+    let row = buttons(&gui, 320., 240.)
+        .into_iter()
+        .find(|b| b.action == Action::Change(Setting::TouchShift))
+        .expect("Oxide tab has the touch Shift mode");
+    assert_eq!(row.label, "Touch Shift: Hold");
+    assert_eq!(
+        gui.click([row.rect[0] + 4., row.rect[1] + 4.], (320, 240)),
+        Some(Action::Change(Setting::TouchShift))
+    );
+    gui.options.change(Setting::TouchShift);
+    assert_eq!(gui.options.touch_shift, crate::settings::ShiftMode::Toggle);
+    assert_eq!(gui.options.label(Setting::TouchShift), "Touch Shift: Toggle");
+}
+#[test]
 fn settings_menus_fit() {
     use crate::settings::Setting;
     let mut gui = Gui::new(true);

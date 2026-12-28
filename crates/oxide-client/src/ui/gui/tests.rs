@@ -2084,8 +2084,13 @@ fn touch_layout_editor_moves_its_controls() {
     let [x, y, width, height] = rects[0];
     let grab = [x + width / 2., y + height / 2.];
     assert_eq!(gui.click(grab, size), None);
-    assert!(gui.layout_drag.is_some());
+    // A press alone is not a drag: the dead zone protects taps and selection.
+    assert!(gui.layout_drag.is_none());
+    assert!(gui.layout_press.is_some());
+    gui.drag([grab[0] + 3., grab[1] + 3.], size);
+    assert_eq!(gui.options.touch_offsets()[0], [0., 0.]);
     gui.drag([grab[0] - 30., grab[1] - 20.], size);
+    assert!(gui.layout_drag.is_some());
     assert_eq!(gui.options.touch_offsets()[0], [-30., -20.]);
     gui.release();
     assert!(gui.layout_drag.is_none());
@@ -2097,6 +2102,51 @@ fn touch_layout_editor_moves_its_controls() {
     let moved = super::layout::editor_rects((320., 240.), &gui.options.touch_offsets());
     assert_eq!(moved[0][0], 0.);
     assert_eq!(moved[0][1], 18.);
+    gui.release();
+    // A tap toggles selection; selected controls move together.
+    gui.options.reset_touch_layout();
+    gui.layout_selected = 0;
+    let rects = super::layout::editor_rects((320., 240.), &gui.options.touch_offsets());
+    for index in [0, 2] {
+        let [x, y, w, h] = rects[index];
+        gui.click([x + w / 2., y + h / 2.], size);
+        gui.release();
+    }
+    assert_eq!(gui.layout_selected & 0b101, 0b101);
+    let [x, y, w, h] = rects[0];
+    gui.click([x + w / 2., y + h / 2.], size);
+    gui.drag([x + w / 2. + 20., y + h / 2. + 10.], size);
+    let both = gui.options.touch_offsets();
+    assert_eq!(both[0], [20., 10.]);
+    assert_eq!(both[2], [20., 10.]);
+    gui.release();
+    // Snap rounds the dragged control's top-left to the chosen grid.
+    gui.options.reset_touch_layout();
+    gui.options.touch_snap = crate::settings::SnapGrid::Medium;
+    gui.layout_selected = 0;
+    let rects = super::layout::editor_rects((320., 240.), &gui.options.touch_offsets());
+    let [x, y, w, h] = rects[0];
+    gui.click([x + w / 2., y + h / 2.], size);
+    gui.drag([x + w / 2. + 25., y + h / 2. + 25.], size);
+    let snapped = super::layout::editor_rects((320., 240.), &gui.options.touch_offsets());
+    assert_eq!(snapped[0][0] % 16., 0.);
+    assert_eq!(snapped[0][1] % 16., 0.);
+    gui.release();
+    gui.options.touch_snap = crate::settings::SnapGrid::Off;
+    // Chat (old index 7) is draggable without truncating the offsets vector.
+    gui.options.reset_touch_layout();
+    let rects = super::layout::editor_rects((320., 240.), &gui.options.touch_offsets());
+    let [x, y, w, h] = rects[7];
+    gui.click([x + w / 2., y + h / 2.], size);
+    gui.drag([x + w / 2. - 20., y + h / 2. + 20.], size);
+    assert_eq!(gui.options.touch_offsets()[7], [-20., 20.]);
+    assert_eq!(gui.options.touch_layout.len(), crate::settings::TOUCH_CONTROLS);
+    gui.release();
+    // Drop and Shift are editable too.
+    let rects = super::layout::editor_rects((320., 240.), &gui.options.touch_offsets());
+    assert_eq!(super::layout::EDITOR_CONTROLS[8], "Drop");
+    assert_eq!(super::layout::EDITOR_CONTROLS[9], "Shift");
+    assert!(rects[8][2] > 0. && rects[9][3] > 0.);
     // Reset is its own button below the controls.
     let reset = buttons(&gui, 320., 240.)
         .into_iter()
@@ -2109,4 +2159,9 @@ fn touch_layout_editor_moves_its_controls() {
         ),
         Some(Action::TouchLayoutReset)
     );
+    let snap = buttons(&gui, 320., 240.)
+        .into_iter()
+        .find(|button| button.action == Action::TouchLayoutSnap)
+        .unwrap();
+    assert!(snap.label.starts_with("Snap: "));
 }

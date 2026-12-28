@@ -634,6 +634,10 @@ fn run(
         benchmark_root: benchmark.as_ref().map(|b| b.root().to_owned()),
         benchmark,
         benchmark_valid: None,
+        #[cfg(target_os = "android")]
+        background_at: None,
+        #[cfg(target_os = "android")]
+        background_exit: false,
     };
     event_loop.set_control_flow(ControlFlow::Wait);
     // The browser's own event loop drives the page; this returns at once.
@@ -785,6 +789,12 @@ struct App {
     benchmark: Option<benchmark::Benchmark>,
     benchmark_root: Option<PathBuf>,
     benchmark_valid: Option<bool>,
+    /// Android: when the app went to the background (surface destroyed).
+    #[cfg(target_os = "android")]
+    background_at: Option<std::time::Instant>,
+    /// Android: the background grace period expired; exit once saving finishes.
+    #[cfg(target_os = "android")]
+    background_exit: bool,
 }
 
 /// Runs a one-off job in the background: on its own thread natively. The browser build has no

@@ -977,7 +977,7 @@ impl Gui {
     fn draw_touch_layout(&self, b: &mut Builder<'_>, w: f32, h: f32) {
         b.center("Change Layout", w / 2., 14., [1.; 3]);
         b.center(
-            "Drag each control where you want it in the game",
+            "Tap to select, drag to move; Snap sets the grid",
             w / 2.,
             26.,
             [0.75; 3],
@@ -988,11 +988,19 @@ impl Gui {
             .zip(rects)
             .enumerate()
         {
-            let lit = self.layout_drag.is_some_and(|(drag, _)| drag == index);
+            let dragging = self.layout_drag.is_some_and(|(drag, _)| drag == index);
+            let selected = self.layout_selected & (1 << index) != 0;
+            let lit = dragging || selected;
             let [x, y, width, height] = rect;
             b.alpha(
                 [x, y, width, height],
-                if lit { [0.55; 3] } else { [0.; 3] },
+                if dragging {
+                    [0.65, 0.45, 0.2]
+                } else if selected {
+                    [0.25, 0.45, 0.65]
+                } else {
+                    [0.; 3]
+                },
                 if lit { 0.55 } else { 0.35 },
             );
             for edge in [
@@ -1001,7 +1009,7 @@ impl Gui {
                 [x, y, 1., height],
                 [x + width - 1., y, 1., height],
             ] {
-                b.alpha(edge, [1.; 3], 0.5);
+                b.alpha(edge, [1.; 3], if lit { 0.8 } else { 0.5 });
             }
             b.center(label, x + width / 2., y + height / 2. - 4., [1.; 3]);
         }

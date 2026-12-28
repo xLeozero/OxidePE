@@ -402,17 +402,26 @@ impl App {
             }
             Action::TouchLayout => {
                 self.gui.layout_drag = None;
+                self.gui.layout_press = None;
+                self.gui.layout_selected = 0;
                 self.gui.screen = Screen::TouchLayout;
                 self.capture(false);
             }
             Action::TouchLayoutDone => {
                 self.gui.layout_drag = None;
+                self.gui.layout_press = None;
+                self.gui.layout_selected = 0;
                 self.gui.screen = Screen::Options;
                 self.gui.options_tab = gui::TOUCH_TAB;
             }
             Action::TouchLayoutReset => {
                 self.gui.layout_drag = None;
+                self.gui.layout_press = None;
                 self.gui.options.reset_touch_layout();
+            }
+            Action::TouchLayoutSnap => {
+                self.gui.options.touch_snap = self.gui.options.touch_snap.next();
+                self.persist_options();
             }
             Action::VideoSettings => self.gui.screen = Screen::VideoSettings,
             Action::MultiplayerSettings => self.gui.screen = Screen::MultiplayerSettings,

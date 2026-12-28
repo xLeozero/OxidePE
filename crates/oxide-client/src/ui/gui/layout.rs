@@ -82,7 +82,7 @@ pub(super) fn buttons(gui: &Gui, w: f32, h: f32) -> Vec<Button> {
             options_nav_buttons(gui, &mut add, w, h);
             options_panel_buttons(gui, &mut add, w, h);
         }
-        Screen::TouchLayout => touch_layout_buttons(&mut add, w, h),
+        Screen::TouchLayout => touch_layout_buttons(gui, &mut add, w, h),
         Screen::VideoSettings | Screen::MultiplayerSettings | Screen::OxideSettings => {
             settings_buttons(gui, &mut add, w, h)
         }
@@ -452,8 +452,9 @@ fn pause_buttons(gui: &Gui, add: &mut Add<'_>, w: f32, h: f32) {
     );
 }
 
-/// The controls the layout editor moves, in its order: the seven buttons, then the stick.
-pub(super) const EDITOR_CONTROLS: [&str; 8] = [
+/// The controls the layout editor moves: the gameplay buttons, the stick,
+/// Chat, then Drop and Shift (which are visible only in their own screens).
+pub(super) const EDITOR_CONTROLS: [&str; 10] = [
     "Jump",
     "Sneak",
     "Mine",
@@ -462,14 +463,16 @@ pub(super) const EDITOR_CONTROLS: [&str; 8] = [
     "Pause",
     "Walk",
     "Chat",
+    "Drop",
+    "Shift",
 ];
 
 /// Where the touch controls sit in the layout editor, in GUI pixels. It uses the
 /// same units as the game's GUI-scaled layout, so saved offsets line up.
 pub(super) fn editor_rects(
     (width, height): (f32, f32),
-    offsets: &[[f32; 2]; 8],
-) -> [[f32; 4]; 8] {
+    offsets: &[[f32; 2]; crate::settings::TOUCH_CONTROLS],
+) -> [[f32; 4]; crate::settings::TOUCH_CONTROLS] {
     let (edge, size, gap) = (16., 64., 12.);
     let (top, floor) = ([104., 36.], height - 50.);
     // Same diamond as the in-game controls: Jump bottom, Sneak right, Mine
@@ -488,6 +491,14 @@ pub(super) fn editor_rects(
         [edge, floor - 128., 128., 128.],
         // Chat, after the walk stick so saved layouts keep their places.
         [edge + 2. * (top[0] + gap), edge, 64., top[1]],
+        // Drop (top-right, gameplay only) and Shift (left, containers only).
+        [width - edge - 48., edge, 48., 48.],
+        [
+            edge,
+            (height / 2. - 32.).max(edge + top[1] + gap),
+            64.,
+            64.,
+        ],
     ];
     for (rect, offset) in rects.iter_mut().zip(offsets) {
         rect[0] += offset[0];
@@ -766,16 +777,25 @@ fn options_panel_buttons(gui: &Gui, add: &mut Add<'_>, w: f32, h: f32) {
     // `draw_options_frame`; `buttons` only carries presses.
 }
 
-fn touch_layout_buttons(add: &mut Add<'_>, w: f32, h: f32) {
+fn touch_layout_buttons(gui: &Gui, add: &mut Add<'_>, w: f32, h: f32) {
     // Below the controls, clear of Jump, Mine and the stick.
+    let width = 96.;
+    let gap = 6.;
+    let x = w / 2. - (3. * width + 2. * gap) / 2.;
     add(
-        [w / 2. - 110., h - 26., 100., 20.],
+        [x, h - 26., width, 20.],
+        &format!("Snap: {}", gui.options.touch_snap.label()),
+        true,
+        Action::TouchLayoutSnap,
+    );
+    add(
+        [x + width + gap, h - 26., width, 20.],
         "Reset",
         true,
         Action::TouchLayoutReset,
     );
     add(
-        [w / 2. + 10., h - 26., 100., 20.],
+        [x + 2. * (width + gap), h - 26., width, 20.],
         "Done",
         true,
         Action::TouchLayoutDone,

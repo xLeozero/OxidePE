@@ -138,6 +138,7 @@ const SL_SPEAKER_FRONT_RIGHT: SlUint32 = 2;
 const SL_BYTEORDER_LITTLEENDIAN: SlUint32 = 2;
 const SL_DATALOCATOR_OUTPUTMIX: SlUint32 = 4;
 const SL_PLAYSTATE_STOPPED: SlUint32 = 1;
+const SL_PLAYSTATE_PAUSED: SlUint32 = 2;
 const SL_PLAYSTATE_PLAYING: SlUint32 = 3;
 const SAMPLE_RATE: u32 = 48_000;
 const CHANNELS: u16 = 2;
@@ -191,6 +192,18 @@ impl AudioOutput {
 
     pub fn format(&self) -> (u16, u32) {
         (CHANNELS, SAMPLE_RATE)
+    }
+
+    /// Pause or resume the OpenSL player for an Android background transition.
+    pub fn set_suspended(&self, suspended: bool) {
+        let state = if suspended {
+            SL_PLAYSTATE_PAUSED
+        } else {
+            SL_PLAYSTATE_PLAYING
+        };
+        if !self.play.is_null() {
+            let _ = unsafe { set_playing(self.play, state) };
+        }
     }
 
     /// Build the engine, output mix and a 48 kHz stereo PCM player. `None` on

@@ -138,12 +138,9 @@ impl Layout {
             }
         };
         // The editor indexes Jump, Sneak, Mine, Use, Inventory, Pause, the stick,
-        // then Chat: appending it keeps saved layouts where they were. Drop and
-        // Shift are fixed and have no offsets.
+        // then Chat, Drop and Shift: appending the newer controls keeps saved
+        // layouts where they were.
         for (button, rect) in buttons.iter_mut() {
-            if matches!(button, Button::Drop | Button::Shift) {
-                continue;
-            }
             let index = match button {
                 Button::Jump => 0,
                 Button::Sneak => 1,
@@ -152,7 +149,8 @@ impl Layout {
                 Button::Inventory => 4,
                 Button::Pause => 5,
                 Button::Chat => 7,
-                Button::Drop | Button::Shift => unreachable!(),
+                Button::Drop => 8,
+                Button::Shift => 9,
             };
             shift(rect, offsets.get(index).copied());
         }
@@ -439,7 +437,7 @@ impl App {
 
     /// Whether the touch Shift modifier is currently held (Hold mode) or latched
     /// (Toggle mode). Container clicks combine this with the keyboard Shift keys.
-    fn touch_shift_active(&self) -> bool {
+    pub(super) fn touch_shift_active(&self) -> bool {
         match self.gui.options.touch_shift {
             crate::settings::ShiftMode::Hold => self
                 .touch
@@ -448,12 +446,6 @@ impl App {
                 .any(|finger| matches!(finger, Finger::Button { button: Button::Shift, .. })),
             crate::settings::ShiftMode::Toggle => self.touch.shift_toggled,
         }
-    }
-
-    pub(super) fn inventory_shift(&self) -> bool {
-        self.keys.contains(&KeyCode::ShiftLeft)
-            || self.keys.contains(&KeyCode::ShiftRight)
-            || self.touch_shift_active()
     }
 
     /// Drop every held touch and movement key, e.g. when Android pauses or the

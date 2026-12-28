@@ -18,6 +18,9 @@ impl ApplicationHandler for App {
     fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
         #[cfg(target_os = "android")]
         {
+            self.background_at = Some(Instant::now());
+            self.background_exit = false;
+            self.effects.set_suspended(true);
             self.renderer = None;
             self.surface_sized = false;
             self.touch_reset();
@@ -251,6 +254,33 @@ impl ApplicationHandler for App {
         }
         self.gui.servers.poll();
         let update_started = Instant::now();
+        // Android background grace: after 15 seconds, save any local world and
+        // leave the Activity so the OS can reclaim the process. Returning
+        // before then cancels this in `start()` and rebuilds the renderer.
+        #[cfg(target_os = "android")]
+        if let Some(since) = self.background_at {
+            if self.background_exit {
+                if self.saving.is_none() {
+                    event_loop.exit();
+                    return;
+                }
+            } else if since.elapsed() >= Duration::from_secs(15) {
+                self.background_exit = true;
+                self.persist_options();
+                if let Err(e) = self.statistics.save() {
+                    eprintln!("Saving statistics: {e}");
+                }
+                if self.saving.is_none()
+                    && (self.remote.is_some() || self.local_server.is_some())
+                {
+                    self.leave_game(gui::Screen::Main);
+                }
+                if self.saving.is_none() {
+                    event_loop.exit();
+                    return;
+                }
+            }
+        }
         if let Some(result) = self.saving.as_ref().and_then(|r| r.try_recv().ok()) {
             self.saving = None;
             match result {
@@ -268,18 +298,24 @@ impl ApplicationHandler for App {
                     self.gui.screen = gui::Screen::Error;
                 }
             }
+            #[cfg(target_os = "android")]
+            if self.background_exit {
+                event_loop.exit();
+                return;
+            }
         }
         // Minecraft.isGamePaused: every screen pauses singleplayer but containers (shown over
-        // Game) and GuiGameOver.
+        // Game) and GuiGameOver. Android backgrounding also freezes local worlds.
         let paused = (self.local_server.is_some()
             || self.remote.as_ref().is_some_and(|s| s.is_local()))
-            && !matches!(
-                self.gui.screen,
-                gui::Screen::Game
-                    | gui::Screen::Death
-                    | gui::Screen::Respawning
-                    | gui::Screen::Sleep
-            );
+            && (self.backgrounded()
+                || !matches!(
+                    self.gui.screen,
+                    gui::Screen::Game
+                        | gui::Screen::Death
+                        | gui::Screen::Respawning
+                        | gui::Screen::Sleep
+                ));
         if let Some(server) = &mut self.local_server
             && let Err(e) = server.check().and_then(|_| server.set_paused(paused))
         {
@@ -417,6 +453,14 @@ impl ApplicationHandler for App {
         #[cfg(any(target_arch = "wasm32", target_os = "android"))]
         if let Some(hold_due) = self.touch_hold_deadline() {
             due = due.min(hold_due);
+        }
+        #[cfg(target_os = "android")]
+        if let Some(since) = self.background_at {
+            due = due.min(if self.background_exit {
+                Instant::now() + Duration::from_millis(50)
+            } else {
+                since + Duration::from_secs(15)
+            });
         }
         event_loop.set_control_flow(ControlFlow::WaitUntil(due));
     }

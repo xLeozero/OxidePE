@@ -253,6 +253,7 @@ impl App {
         // background and sends Resumed again when it returns. Keep the winit
         // window handle and rebuild only the renderer and its surface, now
         // that the handle resolves the new native window.
+        let rebuilding = self.window.is_some();
         let window = if let Some(window) = &self.window {
             window.clone()
         } else {
@@ -312,10 +313,61 @@ impl App {
         };
         self.window = Some(window);
         self.renderer_opened(renderer);
+        #[cfg(target_os = "android")]
+        {
+            self.background_at = None;
+            self.background_exit = false;
+            self.effects.set_suspended(false);
+        }
+        // A fresh renderer has no chunk meshes. The chunk stream thinks every
+        // column is already uploaded, so recreate it and queue every loaded
+        // column; otherwise only chunks touched after resume would be meshed
+        // (the see-through world after the r3 background/foreground fix).
+        if rebuilding && self.remote.is_some() {
+            let mut stream =
+                chunk_stream::ChunkStream::configured(self.gui.options.mesh_threads)?;
+            if let Some(session) = &mut self.remote {
+                for &key in session.terrain.chunks.keys() {
+                    stream.invalidate(&session.terrain, key);
+                }
+                session.dirty.clear();
+            }
+            self.chunk_stream = Some(stream);
+            self.gui.active_mesh_threads = Some(self.gui.options.mesh_threads);
+        }
         if let Some(window) = &self.window {
             window.request_redraw();
         }
         Ok(())
+    }
+
+    /// Desktop Shift-click and the touch Shift modifier share the quick-transfer
+    /// flag for inventory windows and the item browser. Defined here rather than
+    /// in the touch module so the desktop build (which compiles no touch input)
+    /// still has the keyboard half.
+    pub(super) fn inventory_shift(&self) -> bool {
+        let keyboard_shift = self.keys.contains(&winit::keyboard::KeyCode::ShiftLeft)
+            || self.keys.contains(&winit::keyboard::KeyCode::ShiftRight);
+        #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+        {
+            keyboard_shift || self.touch_shift_active()
+        }
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        {
+            keyboard_shift
+        }
+    }
+
+    /// Whether Android has moved the app to the background.
+    pub(super) fn backgrounded(&self) -> bool {
+        #[cfg(target_os = "android")]
+        {
+            self.background_at.is_some()
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            false
+        }
     }
 
     fn renderer_opened(&mut self, renderer: Renderer) {

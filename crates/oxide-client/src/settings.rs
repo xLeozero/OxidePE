@@ -408,6 +408,61 @@ pub fn valid_username(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
 
+/// Number of touch-layout controls: the original eight plus Drop and Shift.
+pub const TOUCH_CONTROLS: usize = 10;
+
+/// Optional snap grid for the touch-layout editor (GUI pixels).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SnapGrid {
+    #[default]
+    Off,
+    Small,
+    Medium,
+    Large,
+}
+impl SnapGrid {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Small => "8",
+            Self::Medium => "16",
+            Self::Large => "32",
+        }
+    }
+    fn from_key(value: &str) -> Self {
+        match value.trim() {
+            "8" => Self::Small,
+            "16" => Self::Medium,
+            "32" => Self::Large,
+            _ => Self::Off,
+        }
+    }
+    pub fn next(self) -> Self {
+        match self {
+            Self::Off => Self::Small,
+            Self::Small => Self::Medium,
+            Self::Medium => Self::Large,
+            Self::Large => Self::Off,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Small => "8 px",
+            Self::Medium => "16 px",
+            Self::Large => "32 px",
+        }
+    }
+    pub fn pixels(self) -> Option<f32> {
+        match self {
+            Self::Off => None,
+            Self::Small => Some(8.),
+            Self::Medium => Some(16.),
+            Self::Large => Some(32.),
+        }
+    }
+}
+
 /// What the F3 overlay shows. Android has no F3 key, so this is a setting.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum F3Mode {
@@ -538,6 +593,7 @@ pub struct Settings {
     /// Where the touch controls have been dragged to, in GUI pixels from their
     /// usual places: six buttons, then the walk stick.
     pub touch_layout: Vec<[f32; 2]>,
+    pub touch_snap: SnapGrid,
     pub difficulty: u8,
     pub fancy: bool,
     pub render_distance: u8,
@@ -665,7 +721,8 @@ impl Default for Settings {
             invert_mouse: false,
             sensitivity: 0.5,
             touch_sensitivity: 0.4,
-            touch_layout: vec![[0.; 2]; 8],
+            touch_layout: vec![[0.; 2]; TOUCH_CONTROLS],
+            touch_snap: SnapGrid::Off,
             difficulty: 2,
             fancy: true,
             render_distance: 0,
@@ -864,8 +921,8 @@ impl Settings {
         f64::from(base * base * base * 8.)
     }
     /// One offset per touch control, padded or trimmed to the eight the layout has.
-    pub fn touch_offsets(&self) -> [[f32; 2]; 8] {
-        let mut offsets = [[0.; 2]; 8];
+    pub fn touch_offsets(&self) -> [[f32; 2]; TOUCH_CONTROLS] {
+        let mut offsets = [[0.; 2]; TOUCH_CONTROLS];
         for (slot, offset) in offsets.iter_mut().zip(&self.touch_layout) {
             if offset.iter().all(|value| value.is_finite()) {
                 *slot = offset.map(|value| value.clamp(-2000., 2000.));
@@ -874,7 +931,7 @@ impl Settings {
         offsets
     }
     pub fn reset_touch_layout(&mut self) {
-        self.touch_layout = vec![[0.; 2]; 8];
+        self.touch_layout = vec![[0.; 2]; TOUCH_CONTROLS];
     }
     pub fn label(&self, setting: Setting) -> String {
         use Setting::*;
@@ -1337,16 +1394,19 @@ impl Settings {
         {
             s.touch_sensitivity = value.clamp(0., 1.);
         }
+        if let Some(value) = values.get("touch_snap") {
+            s.touch_snap = SnapGrid::from_key(value);
+        }
         if let Some(value) = values.get("touch_layout") {
             if let Ok(offsets) = serde_json::from_str::<Vec<[f32; 2]>>(value) {
                 s.touch_layout = offsets
                     .into_iter()
-                    .take(8)
+                    .take(TOUCH_CONTROLS)
                     .map(|offset| {
                         offset.map(|v| if v.is_finite() { v.clamp(-2000., 2000.) } else { 0. })
                     })
                     .collect();
-                s.touch_layout.resize(8, [0.; 2]);
+                s.touch_layout.resize(TOUCH_CONTROLS, [0.; 2]);
             }
         }
         if let Some(value) = values
@@ -1578,6 +1638,7 @@ impl Settings {
             "touch_layout".into(),
             serde_json::to_string(&self.touch_offsets()).unwrap_or_else(|_| "[]".into()),
         );
+        values.insert("touch_snap".into(), self.touch_snap.key().into());
         values.insert("oxide_flight_bindings".into(), "true".into());
         macro_rules! put {($($field:ident),*)=>{$(values.insert(stringify!($field).into(),self.$field.to_string());)*};}
         put!(

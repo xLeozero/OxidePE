@@ -79,6 +79,8 @@ pub struct Effects {
     music_sink: Option<Sink>,
     record_sink: Option<(Sink, DVec3, crate::spatial_audio::Gains)>,
     next_music: web_time::Instant,
+    /// Android backgrounds pause the app: no new sounds and no hardware output.
+    suspended: bool,
 }
 /// The download cache as the only root, and the download filling it if it is incomplete.
 #[cfg(not(target_arch = "wasm32"))]
@@ -153,6 +155,7 @@ impl Effects {
             roots,
             download,
             sounds: BTreeMap::new(),
+            suspended: false,
         }
     }
     /// Pick up files a running download has finished since the last frame.
@@ -184,6 +187,40 @@ impl Effects {
         self.random ^= self.random << 5;
         self.random as f32 / u32::MAX as f32
     }
+    /// Stop and later restore all audio after an Android background/foreground
+    /// transition. Immediate: sinks are paused and the output device is paused
+    /// so no music or effects keep playing while the app is not visible.
+    pub fn set_suspended(&mut self, suspended: bool) {
+        if self.suspended == suspended {
+            return;
+        }
+        self.suspended = suspended;
+        if suspended {
+            for active in &self.sinks {
+                active.sink.pause();
+            }
+            if let Some(sink) = &self.music_sink {
+                sink.pause();
+            }
+            if let Some((sink, _, _)) = &self.record_sink {
+                sink.pause();
+            }
+        } else {
+            for active in &self.sinks {
+                active.sink.play();
+            }
+            if let Some(sink) = &self.music_sink {
+                sink.play();
+            }
+            if let Some((sink, _, _)) = &self.record_sink {
+                sink.play();
+            }
+        }
+        #[cfg(target_os = "android")]
+        if let Some(audio) = &self.audio {
+            audio.set_suspended(suspended);
+        }
+    }
     pub fn set_volumes(&mut self, sound: u8, music: u8) {
         self.sound_volume = f32::from(sound) / 100.;
         self.music_volume = f32::from(music) / 100.;
@@ -209,6 +246,9 @@ impl Effects {
         }
     }
     pub fn update_music(&mut self, paused: bool) {
+        if self.suspended {
+            return;
+        }
         if let Some(sink) = &self.music_sink {
             if paused {
                 sink.pause();
@@ -413,6 +453,9 @@ impl Effects {
         pitch: f32,
         spatial: Option<(DVec3, f32, DVec3)>,
     ) {
+        if self.suspended {
+            return;
+        }
         self.sinks.retain(|active| !active.sink.empty());
         if self.audio.is_none() || self.sound_volume == 0. || self.sinks.len() >= 256 {
             return;

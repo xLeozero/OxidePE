@@ -170,6 +170,7 @@ pub enum Action {
     TouchLayout,
     TouchLayoutDone,
     TouchLayoutReset,
+    TouchLayoutSnap,
     VideoSettings,
     MultiplayerSettings,
     OxideSettings,
@@ -251,6 +252,16 @@ pub struct SignEdit {
     pub lines: [String; 4],
     pub line: usize,
 }
+/// A layout-editor press held until it either taps (selects) or moves (drags).
+#[derive(Clone, Copy)]
+pub struct LayoutPress {
+    pub index: usize,
+    /// Pointer position in GUI pixels when pressed.
+    pub start: [f32; 2],
+    pub moved: bool,
+    /// Offsets when the press began, so groups move without jumps.
+    pub offsets: [[f32; 2]; crate::settings::TOUCH_CONTROLS],
+}
 pub struct Gui {
     #[cfg(debug_assertions)]
     pub debug_shaders: crate::debug_shaders::Menu,
@@ -310,6 +321,10 @@ pub struct Gui {
     pub options_nav_scroll: usize,
     /// The touch control being dragged in the layout editor, and where it was grabbed.
     pub layout_drag: Option<(usize, [f32; 2])>,
+    /// A press that has not yet moved past the editor's dead zone.
+    pub layout_press: Option<LayoutPress>,
+    /// Bitmask of controls selected for a group move in the layout editor.
+    pub layout_selected: u16,
     pub minimap_parent: Screen,
     pub minimap_access: Option<crate::minimap::Access>,
     pub waypoint_parent: Screen,
@@ -414,6 +429,8 @@ impl Gui {
         self.screen = Screen::Options;
         self.options_page = 0;
         self.layout_drag = None;
+        self.layout_press = None;
+        self.layout_selected = 0;
     }
     /// Opens one of Options' left-hand categories.
     pub fn options_category(&mut self, tab: usize) {
@@ -448,6 +465,8 @@ impl Gui {
         };
         self.options_page = 0;
         self.layout_drag = None;
+        self.layout_press = None;
+        self.layout_selected = 0;
     }
     pub fn edit_logo_text(&mut self) {
         self.screen = Screen::LogoText;
@@ -544,6 +563,8 @@ impl Gui {
             options_page: 0,
             options_nav_scroll: 0,
             layout_drag: None,
+            layout_press: None,
+            layout_selected: 0,
             minimap_parent: Screen::Main,
             minimap_access: None,
             waypoint_parent: Screen::Game,

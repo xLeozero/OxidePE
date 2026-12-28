@@ -581,7 +581,11 @@ fn surface_color(in: VertexOut) -> vec4<f32> {
         if item.a < 0.1 { discard; }
         return vec4(item.rgb * in.lit.xyz, 1.0);
     }
-    if m < 3 {
+    // Mode 3 is entity skin: its light lives in `lit` (tint * brightness *
+    // shade), exactly like terrain modes 0-2. It used to fall through to
+    // `uv_sd.z` (shade only), which rendered every mob and player skin at full
+    // brightness at night.
+    if m < 4 {
         return vec4(color.rgb*in.lit.xyz,color.a);
     }
     return vec4(color.rgb*in.uv_sd.z,color.a);

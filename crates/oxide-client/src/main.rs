@@ -16,23 +16,19 @@ mod visuals;
 mod web;
 #[cfg(target_os = "android")]
 use winit::platform::android::activity::AndroidApp;
-// Weak symbols for Android < 5.0 (API < 21), where bionic lacks dl_iterate_phdr.
-// Rust's std backtrace references it; providing a weak no-op keeps the library
-// linkable and loadable on those older releases (backtraces simply won't resolve).
-// Use #[no_mangle] + extern "C" + linker weak reference approach.
-#[cfg(all(target_os = "android", target_arch = "aarch64"))]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn dl_iterate_phdr() {}
+// Android 4.4/4.4W (API 19-20) has no dl_iterate_phdr; Rust's std backtrace
+// imports it. Provide a no-op for the 32-bit ARM build only, the only Android
+// target that goes below API 21; arm64 always links bionic's real function.
 #[cfg(all(target_os = "android", target_arch = "arm"))]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn dl_iterate_phdr() {}
-// Provide a weak signal symbol for Android < 5.0
-#[cfg(all(target_os = "android", target_arch = "aarch64"))]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn signal(_: i32) -> i32 { 0 }
-#[cfg(all(target_os = "android", target_arch = "arm"))]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn signal(_: i32) -> i32 { 0 }
+pub unsafe extern "C" fn dl_iterate_phdr(
+    _callback: Option<
+        unsafe extern "C" fn(*mut core::ffi::c_void, usize, *mut core::ffi::c_void) -> i32,
+    >,
+    _data: *mut core::ffi::c_void,
+) -> i32 {
+    0
+}
 
 #[cfg(target_os = "android")]
 use winit::platform::android::EventLoopBuilderExtAndroid;

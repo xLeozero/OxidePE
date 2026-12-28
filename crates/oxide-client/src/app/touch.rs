@@ -30,9 +30,19 @@ enum Finger {
     Look {
         last: [f32; 2],
     },
-    Button(Button),
-    /// Stands in for the mouse in a menu or container.
-    Pointer,
+    /// A control button held down; dragging it also turns the view, so a held
+    /// Mine or Use button never blocks looking around.
+    Button {
+        button: Button,
+        last: [f32; 2],
+    },
+    /// Stands in for the mouse in a menu or container. A long hold on a
+    /// stack splits it, the way Pocket Edition's hold-to-split works.
+    Pointer {
+        origin: [f32; 2],
+        started: web_time::Instant,
+        split_done: bool,
+    },
     /// Chose a hotbar slot.
     Hotbar,
 }
@@ -209,7 +219,9 @@ impl App {
         let layout = self.touch_layout();
         let game = self.gui.screen == gui::Screen::Game;
         if game && let Some(button) = layout.button(at) {
-            self.touch.fingers.insert(id, Finger::Button(button));
+            self.touch
+                .fingers
+                .insert(id, Finger::Button { button, last: at });
             self.touch_press(button, event_loop);
             return;
         }
@@ -218,11 +230,18 @@ impl App {
                 .touch
                 .fingers
                 .values()
-                .any(|f| matches!(f, Finger::Pointer))
+                .any(|f| matches!(f, Finger::Pointer { .. }))
             {
                 return;
             }
-            self.touch.fingers.insert(id, Finger::Pointer);
+            self.touch.fingers.insert(
+                id,
+                Finger::Pointer {
+                    origin: at,
+                    started: web_time::Instant::now(),
+                    split_done: false,
+                },
+            );
             self.cursor_moved(at.map(f64::from).into());
             self.left_pressed(event_loop);
             return;
@@ -265,7 +284,19 @@ impl App {
                     self.camera.look(f64::from(dx) * factor, f64::from(dy) * factor);
                 }
             }
-            Some(Finger::Pointer) => self.cursor_moved(to.map(f64::from).into()),
+            Some(Finger::Button { button, last }) => {
+                let (dx, dy) = ((to[0] - last[0]) / unit, (to[1] - last[1]) / unit);
+                *last = to;
+                // Holding Mine/Use/Jump can still drag to look around.
+                if matches!(button, Button::Mine | Button::Use | Button::Jump)
+                    && self.touch_in_game()
+                    && self.captured
+                {
+                    let factor = self.gui.options.touch_factor();
+                    self.camera.look(f64::from(dx) * factor, f64::from(dy) * factor);
+                }
+            }
+            Some(Finger::Pointer { .. }) => self.cursor_moved(to.map(f64::from).into()),
             _ => {}
         }
     }
@@ -273,11 +304,15 @@ impl App {
     fn touch_end(&mut self, id: u64, event_loop: &ActiveEventLoop) {
         match self.touch.fingers.remove(&id) {
             Some(Finger::Stick { .. }) => self.set_stick(0., 0.),
-            Some(Finger::Button(button)) => self.touch_release(button, event_loop),
-            Some(Finger::Pointer) => {
+            Some(Finger::Button { button, .. }) => self.touch_release(button, event_loop),
+            Some(Finger::Pointer { .. }) => {
                 self.left_released();
-                // No hover is left behind where the finger lifted.
-                self.cursor_moved(winit::dpi::PhysicalPosition::new(-1., -1.));
+                // A held stack stays under the last touch point instead of
+                // jumping to the screen's corner when the finger lifts.
+                if !self.inventory_cursor_held() {
+                    // No hover is left behind where the finger lifted.
+                    self.cursor_moved(winit::dpi::PhysicalPosition::new(-1., -1.));
+                }
             }
             _ => {}
         }
@@ -346,6 +381,86 @@ impl App {
         }
     }
 
+    /// Whether a picked-up stack is waiting on the pointer.
+    fn inventory_cursor_held(&self) -> bool {
+        self.remote
+            .as_ref()
+            .is_some_and(|s| s.inventory.cursor.is_some())
+            || self.offline_inventory.cursor.is_some()
+    }
+
+    /// When a held pointer touch over a container should split its stack.
+    pub(super) fn touch_hold_deadline(&self) -> Option<web_time::Instant> {
+        if !self.item_browser_active() {
+            return None;
+        }
+        self.touch.fingers.values().find_map(|finger| match finger {
+            Finger::Pointer {
+                started,
+                split_done,
+                ..
+            } if !*split_done => Some(*started + Duration::from_millis(450)),
+            _ => None,
+        })
+    }
+
+    /// Long-press on a stack splits it in half, the same result as a desktop
+    /// right click, which a touch screen has no way to send.
+    pub(super) fn touch_hold_tick(&mut self) {
+        if !self.item_browser_active() || self.items.viewer.is_some() {
+            return;
+        }
+        let Some(size) = self.window.as_ref().map(|w| w.inner_size()) else {
+            return;
+        };
+        let mut split_at = None;
+        for finger in self.touch.fingers.values_mut() {
+            if let Finger::Pointer {
+                origin,
+                started,
+                split_done,
+            } = finger
+                && !*split_done
+                && started.elapsed() >= Duration::from_millis(450)
+            {
+                *split_done = true;
+                let moved = (self.cursor[0] - origin[0]).hypot(self.cursor[1] - origin[1]);
+                if moved <= 16. {
+                    split_at = Some(*origin);
+                }
+            }
+        }
+        let Some(at) = split_at else { return; };
+        let Some(session) = &mut self.remote else {
+            return;
+        };
+        let Some(window) = &session.inventory.window else {
+            return;
+        };
+        let slot = hud::window_slot(window, at, (size.width, size.height));
+        if slot < 0 {
+            return;
+        }
+        let held = session.inventory.cursor;
+        let Some(held) = held else { return; };
+        // The press already took the stack. Only split when the stack came
+        // from the slot under this finger and is still empty now.
+        let picked_from_this_slot = window
+            .slots
+            .get(slot as usize)
+            .is_some_and(|s| s.is_none());
+        if held.count <= 1 || !picked_from_this_slot {
+            return;
+        }
+        // Put it back, then right-click it: taking half is the right-click
+        // behaviour and both clicks are predicted locally, then sent.
+        let _ = session.inventory.click_now(slot, 0, false);
+        let _ = session.inventory.click_now(slot, 1, false);
+        if let Err(error) = session.send_inventory_clicks() {
+            eprintln!("Split stack failed: {error:#}");
+        }
+    }
+
     /// The controls, drawn over the HUD with the game's font.
     pub(super) fn touch_mesh(&self, size: (u32, u32)) -> Mesh {
         let mut b = hud::Builder {
@@ -363,7 +478,7 @@ impl App {
             self.touch
                 .fingers
                 .values()
-                .any(|f| matches!(f, Finger::Button(b) if *b == button))
+                .any(|f| matches!(f, Finger::Button { button: b, .. } if *b == button))
         };
         let sneaking = self.keys.contains(&self.gui.options.bindings[5]);
         for &(button, rect) in &layout.buttons {

@@ -6,7 +6,50 @@ use crate::{
     terrain::Terrain,
 };
 use glam::{DVec3, Vec3};
-use rodio::{Decoder, OutputStream, OutputStreamBuilder, Sink, Source};
+use rodio::{Sink, Source};
+#[cfg(not(target_os = "android"))]
+use rodio::{Decoder, OutputStream, OutputStreamBuilder};
+#[cfg(target_os = "android")]
+use crate::audio::android_output::AudioOutput;
+
+#[cfg(not(target_os = "android"))]
+type AudioStream = OutputStream;
+#[cfg(target_os = "android")]
+type AudioStream = AudioOutput;
+
+#[cfg(not(target_os = "android"))]
+fn open_audio_stream() -> Option<AudioStream> {
+    match OutputStreamBuilder::open_default_stream() {
+        Ok(mut a) => {
+            a.log_on_drop(false);
+            Some(a)
+        }
+        Err(e) => {
+            eprintln!("Audio unavailable: {e}");
+            None
+        }
+    }
+}
+#[cfg(target_os = "android")]
+fn open_audio_stream() -> Option<AudioStream> {
+    match AudioOutput::open() {
+        Some(a) => Some(a),
+        None => {
+            eprintln!("Audio unavailable: OpenSL ES player could not be created");
+            None
+        }
+    }
+}
+#[cfg(not(target_os = "android"))]
+fn audio_format(audio: &AudioStream) -> (u16, u32) {
+    let config = audio.config();
+    (config.channel_count(), config.sample_rate())
+}
+#[cfg(target_os = "android")]
+fn audio_format(audio: &AudioStream) -> (u16, u32) {
+    audio.format()
+}
+
 use std::{
     collections::BTreeMap,
     io::Cursor,
@@ -24,7 +67,7 @@ pub struct Effects {
     last_world_audio: web_time::Instant,
     random: u32,
     sound_random: crate::biome::JavaRandom,
-    audio: Option<OutputStream>,
+    audio: Option<AudioStream>,
     roots: Vec<PathBuf>,
     /// Signals each time a running sound download has more files ready.
     download: Option<std::sync::mpsc::Receiver<()>>,
@@ -81,16 +124,7 @@ impl Effects {
             }
         }
         let audio = if enabled {
-            match OutputStreamBuilder::open_default_stream() {
-                Ok(mut a) => {
-                    a.log_on_drop(false);
-                    Some(a)
-                }
-                Err(e) => {
-                    eprintln!("Audio unavailable: {e}");
-                    None
-                }
-            }
+            open_audio_stream()
         } else {
             None
         };
@@ -278,7 +312,7 @@ impl Effects {
                 crate::spatial_audio::Stereo::new(source, gains.clone()),
                 0.5 * (1. - position.distance(listener) as f32 / 64.).clamp(0., 1.)
                     * self.sound_volume,
-                (audio.config().channel_count(), audio.config().sample_rate()),
+                (audio_format(audio)),
             );
             self.record_sink = Some((sink, position, gains));
             self.music_sink = None;
@@ -420,7 +454,7 @@ impl Effects {
         });
         let audio = self.audio.as_ref().unwrap();
         let mixer = audio.mixer();
-        let format = (audio.config().channel_count(), audio.config().sample_rate());
+        let format = audio_format(audio);
         let volume_setting = volume * self.sound_volume;
         let sink = if let Some((_, _, gains)) = &spatial {
             start_sound(
@@ -462,7 +496,17 @@ fn decode_clip(bytes: Vec<u8>) -> Option<Box<dyn Source<Item = f32> + Send>> {
             crate::legacy_vorbis::Vorbis::new(Cursor::new(bytes)).ok()?,
         ))
     } else {
-        Some(Box::new(Decoder::try_from(Cursor::new(bytes)).ok()?))
+        // Android builds rodio without the symphonia decoders; Beta's audio
+        // resources are all Ogg Vorbis, which legacy_vorbis decodes.
+        #[cfg(not(target_os = "android"))]
+        {
+            Some(Box::new(Decoder::try_from(Cursor::new(bytes)).ok()?))
+        }
+        #[cfg(target_os = "android")]
+        {
+            let _ = bytes;
+            None
+        }
     }
 }
 

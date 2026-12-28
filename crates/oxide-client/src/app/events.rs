@@ -138,6 +138,8 @@ impl ApplicationHandler for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+        self.touch_hold_tick();
         // The soft keyboard resets the decor's system-ui visibility with no
         // focus change; re-hide at most once a second (see android.rs).
         #[cfg(target_os = "android")]
@@ -382,6 +384,10 @@ impl ApplicationHandler for App {
             {
                 window.request_redraw();
             }
+        }
+        #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+        if let Some(hold_due) = self.touch_hold_deadline() {
+            due = due.min(hold_due);
         }
         event_loop.set_control_flow(ControlFlow::WaitUntil(due));
     }

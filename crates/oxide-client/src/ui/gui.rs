@@ -54,6 +54,7 @@ pub enum Screen {
     AddWaypoint,
     LogoText,
     PetName,
+    Username,
     LoginSettings,
     SaveLogin,
     Performance,
@@ -109,6 +110,7 @@ impl Screen {
                 | Self::LoginSettings
                 | Self::LogoText
                 | Self::PetName
+                | Self::Username
                 | Self::AddWaypoint
         )
     }
@@ -188,6 +190,9 @@ pub enum Action {
     EditPetName,
     SavePetName,
     CancelPetName,
+    EditUsername,
+    SaveUsername,
+    CancelUsername,
     SettingsDone,
     ClearAppearanceCache,
     LoginSettings(usize),
@@ -345,6 +350,7 @@ pub struct Gui {
     pub login_saved: bool,
     pub login_enabled: bool,
     pub login_notice: String,
+    pub username_notice: String,
     pub login_return: Screen,
     pub appearance_cache_busy: bool,
     pub appearance_cache_notice: String,
@@ -397,6 +403,7 @@ impl Gui {
             | Screen::Credits
             | Screen::LogoText
             | Screen::PetName
+            | Screen::Username
             | Screen::Performance
             | Screen::Controls => self.options_parent != Screen::Main,
             _ => false,
@@ -451,6 +458,29 @@ impl Gui {
     pub fn edit_pet_name(&mut self) {
         self.screen = Screen::PetName;
         self.input = self.options.pet_name.clone();
+        self.focus(false);
+    }
+    /// Opens the player name for typing; it is the name multiplayer joins with.
+    pub fn edit_username(&mut self) {
+        self.screen = Screen::Username;
+        self.input = self.options.username.clone();
+        self.username_notice.clear();
+        self.focus(false);
+    }
+    /// Saves a valid Beta name and returns to Multiplayer Settings; invalid
+    /// input keeps the screen open with a hint.
+    pub fn finish_username(&mut self, save: bool) {
+        if save {
+            let name = self.input.trim().to_owned();
+            if !crate::settings::valid_username(&name) {
+                self.username_notice = "Use 1-16 letters, numbers or _".into();
+                return;
+            }
+            self.options.username = name;
+        }
+        self.input.clear();
+        self.username_notice.clear();
+        self.screen = Screen::MultiplayerSettings;
         self.focus(false);
     }
     pub fn finish_pet_name(&mut self, save: bool) {
@@ -546,6 +576,7 @@ impl Gui {
             login_saved: false,
             login_enabled: false,
             login_notice: String::new(),
+            username_notice: String::new(),
             login_return: Screen::Game,
             appearance_cache_busy: false,
             appearance_cache_notice: String::new(),

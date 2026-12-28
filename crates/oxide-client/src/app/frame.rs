@@ -175,7 +175,10 @@ impl App {
         self.hud.fancy = self.gui.options.fancy;
         self.hud.flight_speed = (self.flight.active && self.gui.screen == gui::Screen::Game)
             .then_some(self.gui.options.flight_speed);
-        self.hud.show_debug = self.show_performance;
+        let f3_mode = self.gui.options.f3_overlay;
+        self.hud.show_debug = f3_mode == settings::F3Mode::Full;
+        self.hud.fps_only = f3_mode == settings::F3Mode::FpsOnly;
+        self.hud.fps = self.frame_meter.fps as f32;
         self.hud.debug.hide_watermark = !self.gui.options.debug_watermark;
         self.hud.debug.performance = self.gui.options.debug_performance;
         self.hud.debug.version = self
@@ -183,7 +186,7 @@ impl App {
             .as_ref()
             .map(|s| s.version())
             .unwrap_or_default();
-        if self.show_performance {
+        if self.hud.show_debug {
             let stats = self
                 .renderer
                 .as_ref()
@@ -693,7 +696,7 @@ impl App {
             let minimap_started = Instant::now();
             if self.gui.options.minimap
                 && self.hud_visible
-                && !self.show_performance
+                && self.gui.options.f3_overlay == settings::F3Mode::Off
                 && self.gui.screen == gui::Screen::Game
                 && inventory.window.is_none()
                 && self.items.viewer.is_none()

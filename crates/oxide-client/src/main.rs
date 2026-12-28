@@ -229,6 +229,18 @@ fn run(
     if let Some(smooth) = options.smooth_lighting {
         saved.smooth_lighting = smooth;
     }
+    if options.fps {
+        saved.f3_overlay = settings::F3Mode::Full;
+    }
+    // The username chosen in Multiplayer Settings is the saved one; an explicit
+    // desktop launch flag still wins, while the browser supplies its own name.
+    #[cfg(not(target_arch = "wasm32"))]
+    if benchmark.is_none()
+        && (cfg!(target_os = "android")
+            || !std::env::args().any(|arg| arg == "--username" || arg.starts_with("--username=")))
+    {
+        options.username = saved.username.clone();
+    }
     let smooth = saved.smooth_lighting;
     // Before the first mesh: signs bake display light.
     lighting::set_display_gamma(saved.gamma);
@@ -532,7 +544,6 @@ fn run(
         statistics,
         last_stat_save: Instant::now(),
         last_entity_attack: None,
-        show_performance: options.fps,
         frame_meter: frame_metrics::FrameMeter::default(),
         frame_log,
         update_cpu_ms: 0.,
@@ -690,7 +701,6 @@ struct App {
     statistics: statistics::Statistics,
     last_stat_save: Instant,
     last_entity_attack: Option<(i32, Instant)>,
-    show_performance: bool,
     frame_meter: frame_metrics::FrameMeter,
     frame_log: Option<frame_metrics::FrameLog>,
     update_cpu_ms: f64,

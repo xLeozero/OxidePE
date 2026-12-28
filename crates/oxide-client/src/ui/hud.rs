@@ -161,6 +161,9 @@ pub struct Hud {
     pub sleep_timer: i32,
     pub air: Option<i16>,
     pub show_debug: bool,
+    /// Minimal FPS counter without the full F3 overlay.
+    pub fps_only: bool,
+    pub fps: f32,
     pub flight_speed: Option<u16>,
     pub debug: crate::debug_overlay::DebugOverlay,
     /// How far into a portal the player is, this frame.
@@ -416,6 +419,13 @@ impl Hud {
         }
         if self.show_debug {
             self.debug.build(&mut b, size, (w, h));
+        } else if self.fps_only {
+            b.text(
+                &format!("{} fps", (self.fps + 0.5).floor() as i32),
+                2.,
+                2.,
+                [1.; 3],
+            );
         }
         // GuiIngame.renderGameOverlay: the record's name over the hotbar, fading out over its
         // last second and turning through the colours.

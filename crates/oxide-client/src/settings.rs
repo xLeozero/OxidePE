@@ -131,6 +131,7 @@ pub enum Setting {
     HandFov,
     Brightness,
     DebugWatermark,
+    F3Overlay,
     DebugPerformance,
     DisableOsmCosmetics,
     MenuLogo,
@@ -240,11 +241,12 @@ impl Setting {
             Self::MapPlayerMarkerShape | Self::MapPlayerMarkerColor
         )
     }
-    pub const OXIDE: [Self; 4] = [
+    pub const OXIDE: [Self; 5] = [
         Self::MenuLogo,
         Self::DebugWatermark,
         Self::Pet,
         Self::PetAge,
+        Self::F3Overlay,
     ];
     pub const MULTIPLAYER: [Self; 9] = [
         Self::ChatVisible,
@@ -395,6 +397,53 @@ impl MenuBackground {
         }
     }
 }
+/// A Beta player name: 1 to 16 ASCII letters, numbers or underscores.
+pub fn valid_username(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 16
+        && name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+}
+
+/// What the F3 overlay shows. Android has no F3 key, so this is a setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum F3Mode {
+    #[default]
+    Off,
+    FpsOnly,
+    Full,
+}
+impl F3Mode {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::FpsOnly => "fps",
+            Self::Full => "full",
+        }
+    }
+    fn from_key(value: &str) -> Self {
+        match value.trim() {
+            "fps" => Self::FpsOnly,
+            "full" => Self::Full,
+            _ => Self::Off,
+        }
+    }
+    pub fn next(self) -> Self {
+        match self {
+            Self::Off => Self::FpsOnly,
+            Self::FpsOnly => Self::Full,
+            Self::Full => Self::Off,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::FpsOnly => "FPS only",
+            Self::Full => "Full",
+        }
+    }
+}
 pub fn logo_text(text: &str) -> String {
     let text: String = text
         .chars()
@@ -409,6 +458,9 @@ pub fn logo_text(text: &str) -> String {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
+    /// The player name, also editable from Multiplayer Settings.
+    pub username: String,
+    pub f3_overlay: F3Mode,
     pub minimap: bool,
     pub map_zoom: u8,
     pub map_corner: u8,
@@ -607,6 +659,8 @@ impl Default for Settings {
             gamma: 0,
             flight_speed: 10,
             debug_watermark: true,
+            username: "Karmatical0".into(),
+            f3_overlay: F3Mode::Off,
             debug_performance: false,
             disable_osm_cosmetics: false,
             menu_logo: MenuLogo::Original,
@@ -897,6 +951,7 @@ impl Settings {
                 format!("Show OSM Cosmetics: {}", on(!self.disable_osm_cosmetics))
             }
             DebugWatermark => format!("F3 Watermark: {}", on(self.debug_watermark)),
+            F3Overlay => format!("F3 Overlay: {}", self.f3_overlay.label()),
             Pet => format!("Pet: {}", self.pet.label()),
             PetAge => format!(
                 "Pet Age: {}",
@@ -1120,6 +1175,7 @@ impl Settings {
             }
             DisableOsmCosmetics => self.disable_osm_cosmetics = !self.disable_osm_cosmetics,
             DebugWatermark => self.debug_watermark = !self.debug_watermark,
+            F3Overlay => self.f3_overlay = self.f3_overlay.next(),
             Pet => self.pet = self.pet.next(),
             PetAge => self.pet_kitten = !self.pet_kitten,
             DebugPerformance => self.debug_performance = !self.debug_performance,
@@ -1346,6 +1402,15 @@ impl Settings {
         number!(map_menu_hint_size, 2);
         boolean!(disable_osm_cosmetics, "disable_osm_cosmetics");
         boolean!(debug_watermark, "debug_watermark");
+        if let Some(v) = values.get("username") {
+            let name = v.trim();
+            if valid_username(name) {
+                s.username = name.to_owned();
+            }
+        }
+        if let Some(v) = values.get("f3_overlay") {
+            s.f3_overlay = F3Mode::from_key(v);
+        }
         boolean!(pet_kitten, "pet_kitten");
         if let Some(v) = values.get("pet") {
             s.pet = crate::pet::Pet::from_key(v);
@@ -1567,6 +1632,8 @@ impl Settings {
         );
         values.insert("menu_logo".into(), self.menu_logo.key().into());
         values.insert("menu_background".into(), self.menu_background.key().into());
+        values.insert("username".into(), self.username.clone());
+        values.insert("f3_overlay".into(), self.f3_overlay.key().into());
         values.insert("pet".into(), self.pet.key().into());
         values.insert("pet_kitten".into(), self.pet_kitten.to_string());
         values.insert(

@@ -150,6 +150,8 @@ impl Gui {
         let naming = matches!(self.screen, Screen::CreateWorld | Screen::RenameWorld);
         let limit = if self.screen == Screen::AddWaypoint {
             24
+        } else if self.screen == Screen::Username {
+            16
         } else if self.screen == Screen::LogoText {
             20
         } else if self.screen == Screen::PetName {
@@ -180,6 +182,11 @@ impl Gui {
             }
             if self.screen == Screen::LogoText
                 && !(c.is_ascii_alphanumeric() || " -.!?".contains(c))
+            {
+                continue;
+            }
+            if self.screen == Screen::Username
+                && !(c.is_ascii_alphanumeric() || c == '_')
             {
                 continue;
             }
@@ -249,6 +256,7 @@ impl Gui {
                 | Screen::LoginSettings
                 | Screen::LogoText
                 | Screen::PetName
+                | Screen::Username
                 | Screen::AddWaypoint
         ) {
             &mut self.input

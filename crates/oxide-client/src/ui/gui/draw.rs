@@ -267,6 +267,7 @@ impl Gui {
                     | Screen::Credits
                     | Screen::LogoText
                     | Screen::PetName
+                    | Screen::Username
                     | Screen::Performance
                     | Screen::TouchLayout
                     | Screen::Controls
@@ -297,6 +298,7 @@ impl Gui {
                 | Screen::Credits
                 | Screen::LogoText
                 | Screen::PetName
+                | Screen::Username
                 | Screen::Performance
                 | Screen::TouchLayout
                 | Screen::Controls
@@ -340,6 +342,7 @@ impl Gui {
             Screen::Pause => self.draw_pause(b, w, h),
             Screen::LogoText => self.draw_logo_text(b, w),
             Screen::PetName => self.draw_pet_name(b, w),
+            Screen::Username => self.draw_username(b, w, h),
             Screen::Waypoints => self.draw_waypoints(b, w),
             Screen::AddWaypoint => {
                 b.center("Add Waypoint", w / 2., 48., [1.; 3]);
@@ -861,6 +864,34 @@ impl Gui {
             .map(|code| format!("\u{a7}{code}{code} "))
             .collect();
         b.center(codes.trim_end(), w / 2., 164., [1.; 3]);
+    }
+
+    fn draw_username(&self, b: &mut Builder<'_>, w: f32, h: f32) {
+        b.center("Username", w / 2., 20., [1.; 3]);
+        b.center(
+            "The name multiplayer joins with",
+            w / 2.,
+            40.,
+            [0.8; 3],
+        );
+        b.text(
+            "1-16 letters, numbers or _",
+            w / 2. - 100.,
+            108.,
+            [0.75; 3],
+        );
+        self.text_field(b, w / 2. - 100., 124., &self.input, true);
+        if !self.username_notice.is_empty() {
+            b.center(&self.username_notice, w / 2., 152., [1., 0.55, 0.55]);
+        } else {
+            b.center(
+                &format!("Current: {}", self.options.username),
+                w / 2.,
+                152.,
+                [0.75; 3],
+            );
+        }
+        let _ = h;
     }
 
     fn draw_logo_text(&self, b: &mut Builder<'_>, w: f32) {

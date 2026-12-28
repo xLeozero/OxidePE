@@ -106,6 +106,15 @@ pub(super) fn buttons(gui: &Gui, w: f32, h: f32) -> Vec<Button> {
                 Action::CancelPetName,
             );
         }
+        Screen::Username => {
+            add([x, h - 52., 98., 20.], "Save", true, Action::SaveUsername);
+            add(
+                [x + 102., h - 52., 98., 20.],
+                "Cancel",
+                true,
+                Action::CancelUsername,
+            );
+        }
         Screen::Controls => controls_buttons(gui, &mut add, w, h),
         Screen::ItemsOptions => item_options_buttons(gui, &mut add, w, h),
         Screen::ItemsControls => item_controls_buttons(gui, &mut add, w, h),
@@ -799,6 +808,7 @@ fn settings_buttons(gui: &Gui, add: &mut Add<'_>, w: f32, h: f32) {
             // Oxide Settings: Logo beside its editor, the mod menus, F3 Watermark
             // beside Credits, then the pet beside its age.
             Screen::OxideSettings if i == 1 => 4,
+            Screen::OxideSettings if i == 4 => 11,
             Screen::OxideSettings if i >= 2 => i + 4,
             _ => i,
         };
@@ -887,13 +897,19 @@ fn settings_buttons(gui: &Gui, add: &mut Add<'_>, w: f32, h: f32) {
     if screen == Screen::MultiplayerSettings {
         let setting = crate::settings::Setting::DisableOsmCosmetics;
         add(
-            [w / 2. + 5., top + 136., 150., 20.],
+            [w / 2. + 5., top + 116., 150., 20.],
             &gui.options.label(setting),
             true,
             Action::Change(setting),
         );
         add(
-            [w / 2. - 155., top + 136., 150., 20.],
+            [w / 2. - 155., top + 116., 150., 20.],
+            "Username...",
+            true,
+            Action::EditUsername,
+        );
+        add(
+            [w / 2. - 155., top + 140., 150., 20.],
             if gui.appearance_cache_busy {
                 "Clearing Cache..."
             } else {

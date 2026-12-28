@@ -467,8 +467,8 @@ impl Gui {
         self.username_notice.clear();
         self.focus(false);
     }
-    /// Saves a valid Beta name and returns to Multiplayer Settings; invalid
-    /// input keeps the screen open with a hint.
+    /// Saves a valid Beta name and returns to the Multiplayer options tab;
+    /// invalid input keeps the screen open with a hint.
     pub fn finish_username(&mut self, save: bool) {
         if save {
             let name = self.input.trim().to_owned();
@@ -480,7 +480,9 @@ impl Gui {
         }
         self.input.clear();
         self.username_notice.clear();
-        self.screen = Screen::MultiplayerSettings;
+        self.screen = Screen::Options;
+        self.options_tab = MULTIPLAYER_TAB;
+        self.options_page = 0;
         self.focus(false);
     }
     pub fn finish_pet_name(&mut self, save: bool) {

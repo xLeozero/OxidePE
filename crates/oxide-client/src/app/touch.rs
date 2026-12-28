@@ -19,6 +19,9 @@ enum Button {
     Inventory,
     Pause,
     Chat,
+    /// Drops the held item (the Q key's job on a keyboard); a fixed square in
+    /// the top-right corner with a backspace-style left arrow.
+    Drop,
 }
 
 enum Finger {
@@ -66,6 +69,8 @@ struct Layout {
 
 /// How far the stick's knob travels, in CSS pixels; a quarter of it does nothing.
 const STICK_RADIUS: f32 = 48.;
+/// A still finger on a container stack this long splits it, like a right click.
+const SPLIT_HOLD: Duration = Duration::from_millis(450);
 
 impl Layout {
     fn new(size: (u32, u32), unit: f32, container: bool, offsets: &[[f32; 2]]) -> Self {
@@ -99,6 +104,10 @@ impl Layout {
                     [edge + 2. * (top[0] + gap), edge, 64. * unit, top[1]],
                 ),
             ]);
+            // The drop square sits in the far corner. Containers keep the
+            // right side for HowManyItems, so it is a gameplay control only.
+            let drop = 48. * unit;
+            buttons.push((Button::Drop, [width - edge - drop, edge, drop, drop]));
         }
         let mut stick_home = [edge + (STICK_RADIUS + 16.) * unit, floor - 64. * unit];
         // The editor saves offsets in GUI pixels, the same units the menus draw in.
@@ -109,8 +118,12 @@ impl Layout {
             }
         };
         // The editor indexes Jump, Sneak, Mine, Use, Inventory, Pause, the stick,
-        // then Chat: appending it keeps saved layouts where they were.
+        // then Chat: appending it keeps saved layouts where they were. Drop is
+        // fixed in its corner and has no offset.
         for (button, rect) in buttons.iter_mut() {
+            if *button == Button::Drop {
+                continue;
+            }
             let index = match button {
                 Button::Jump => 0,
                 Button::Sneak => 1,
@@ -119,6 +132,7 @@ impl Layout {
                 Button::Inventory => 4,
                 Button::Pause => 5,
                 Button::Chat => 7,
+                Button::Drop => unreachable!(),
             };
             shift(rect, offsets.get(index).copied());
         }
@@ -165,10 +179,9 @@ impl App {
     fn touch_layout(&self) -> Layout {
         let window = self.window.as_ref().unwrap();
         let size = window.inner_size();
-        let container = self
-            .remote
-            .as_ref()
-            .is_some_and(|s| s.inventory.window.is_some());
+        // Containers and the recipe viewer both own the right-hand side, so
+        // only the Close control is left over them.
+        let container = self.item_browser_active();
         Layout::new(
             (size.width, size.height),
             self.canvas_pixels_per_css(),
@@ -366,7 +379,17 @@ impl App {
             Button::Use => self.right_button(ElementState::Pressed),
             Button::Inventory => self.game_key(KeyCode::KeyE, KeyCode::KeyE, event_loop),
             Button::Pause => self.game_key(KeyCode::Escape, KeyCode::Escape, event_loop),
+            Button::Drop => self.touch_drop(),
             Button::Chat => {}
+        }
+    }
+
+    /// Drop one item from the selected hotbar slot, the Q key's job.
+    fn touch_drop(&mut self) {
+        if let Some(session) = &mut self.remote
+            && session.drop_item().unwrap_or(false)
+        {
+            self.statistics.add(2011, 1);
         }
     }
 
@@ -377,7 +400,7 @@ impl App {
             }
             Button::Mine => self.left_released(),
             Button::Use => self.right_button(ElementState::Released),
-            Button::Sneak | Button::Inventory | Button::Pause | Button::Chat => {}
+            Button::Sneak | Button::Inventory | Button::Pause | Button::Chat | Button::Drop => {}
         }
     }
 
@@ -399,7 +422,7 @@ impl App {
                 started,
                 split_done,
                 ..
-            } if !*split_done => Some(*started + Duration::from_millis(450)),
+            } if !*split_done => Some(*started + SPLIT_HOLD),
             _ => None,
         })
     }
@@ -421,7 +444,7 @@ impl App {
                 split_done,
             } = finger
                 && !*split_done
-                && started.elapsed() >= Duration::from_millis(450)
+                && started.elapsed() >= SPLIT_HOLD
             {
                 *split_done = true;
                 let moved = (self.cursor[0] - origin[0]).hypot(self.cursor[1] - origin[1]);
@@ -483,6 +506,12 @@ impl App {
         let sneaking = self.keys.contains(&self.gui.options.bindings[5]);
         for &(button, rect) in &layout.buttons {
             let lit = held(button) || (button == Button::Sneak && sneaking);
+            if button == Button::Drop {
+                let rect = gui(rect);
+                panel(&mut b, rect, lit, "");
+                drop_arrow(&mut b, rect, lit);
+                continue;
+            }
             let label = match button {
                 Button::Jump => "Jump",
                 Button::Sneak => "Sneak",
@@ -492,6 +521,7 @@ impl App {
                 Button::Pause if self.item_browser_active() => "Close",
                 Button::Pause => "Pause",
                 Button::Chat => "Chat",
+                Button::Drop => "",
             };
             panel(&mut b, gui(rect), lit, label);
         }
@@ -544,10 +574,53 @@ fn panel(b: &mut hud::Builder<'_>, [x, y, w, h]: [f32; 4], lit: bool, label: &st
     ] {
         b.alpha(edge, [1.; 3], 0.45);
     }
-    b.center(
-        label,
-        x + (w / 2.).floor(),
-        y + ((h - 8.) / 2.).floor(),
-        [1.; 3],
+    if !label.is_empty() {
+        b.center(
+            label,
+            x + (w / 2.).floor(),
+            y + ((h - 8.) / 2.).floor(),
+            [1.; 3],
+        );
+    }
+}
+
+/// A left-facing backspace-style arrow inside the drop square: a shaft with
+/// two diagonal wings, drawn as translucent quads so it needs no texture.
+fn drop_arrow(b: &mut hud::Builder<'_>, [x, y, w, h]: [f32; 4], lit: bool) {
+    let alpha = if lit { 1. } else { 0.85 };
+    let cy = y + h / 2.;
+    let left = x + w * 0.27;
+    let right = x + w * 0.73;
+    let wing = w * 0.15;
+    let thick = (w * 0.09).max(2.);
+    stroke(b, [left, cy], [right, cy], thick, [1.; 3], alpha);
+    stroke(b, [left, cy], [left + wing, cy - wing], thick, [1.; 3], alpha);
+    stroke(b, [left, cy], [left + wing, cy + wing], thick, [1.; 3], alpha);
+}
+
+fn stroke(
+    b: &mut hud::Builder<'_>,
+    start: [f32; 2],
+    end: [f32; 2],
+    thickness: f32,
+    color: [f32; 3],
+    alpha: f32,
+) {
+    let delta = [end[0] - start[0], end[1] - start[1]];
+    let length = delta[0].hypot(delta[1]).max(1e-3);
+    let normal = [
+        -delta[1] / length * thickness * 0.5,
+        delta[0] / length * thickness * 0.5,
+    ];
+    let at = |point: [f32; 2], side: f32| {
+        [
+            point[0] + normal[0] * side,
+            point[1] + normal[1] * side,
+        ]
+    };
+    b.alpha_corners(
+        [at(start, -1.), at(start, 1.), at(end, 1.), at(end, -1.)],
+        color,
+        alpha,
     );
 }

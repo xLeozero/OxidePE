@@ -50,10 +50,9 @@ rodio = "0.21.1"
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 arboard = { version = "3.7.0", default-features = false }
-
-# The sound downloader too: Android fetches the legacy sound resources the
-# same way the desktop client does.
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The desktop sound downloader and default texture pack fetch over HTTP(S).
+# Android downloads sounds with the small plain-HTTP client in
+# src/audio/sound_download.rs, so the APK does not carry a TLS stack.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 # SHA-256 of the downloaded default textures; already built for rustls.
 ring = "0.17"

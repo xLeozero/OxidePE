@@ -627,6 +627,10 @@ fn options_rows(gui: &Gui) -> Vec<(String, Action)> {
                 // No rows of its own: the pack list fills the panel instead.
             }
             _ => {
+                rows.push((
+                    format!("Username: {}", gui.options.username),
+                    Action::EditUsername,
+                ));
                 for setting in Setting::MULTIPLAYER {
                     add_setting(&mut rows, gui, setting);
                 }

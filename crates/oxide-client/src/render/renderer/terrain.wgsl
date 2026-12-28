@@ -398,6 +398,32 @@ fn surface_color(in: VertexOut) -> vec4<f32> {
         }
         return vec4(skin.rgb, skin.a * in.uv_sd.z);
     }
+    // Modes 14-19 were trimmed with the rest of the Android constant budget:
+    // 14/18 sample a sheet (signs, paintings, particles), 16/19 the terrain
+    // atlas directly (RenderBlocks captures such as cactus), 15 a player skin
+    // layer and 17 the item sheet. Grouping them keeps the new literals to
+    // the two range bounds, and they come after the opaque terrain fast path.
+    if m >= 14 && m <= 19 {
+        let k = m - 14;
+        if k == 0 || k == 4 {
+            let sheet = sample_sheet(in.tile, in.uv_sd.xy);
+            if sheet.a < 0.1 { discard; }
+            return vec4(sheet.rgb * in.lit.xyz, select(1.0, sheet.a, k == 4));
+        }
+        if k == 2 || k == 5 {
+            let pixel = sample_terrain_atlas(in.uv_sd.xy);
+            if pixel.a < 0.1 { discard; }
+            return vec4(pixel.rgb * in.lit.xyz, select(1.0, pixel.a, k == 5));
+        }
+        if k == 1 {
+            let skin = player_texel(vec2<i32>(in.uv_sd.xy * 64.0), i32(in.tile));
+            if skin.a < 0.1 { discard; }
+            return vec4(skin.rgb * in.lit.xyz, 1.0);
+        }
+        let item = textureSampleLevel(ui_textures, atlas_sampler, in.uv_sd.xy, 3, 0.0);
+        if item.a < 0.1 { discard; }
+        return vec4(item.rgb * in.lit.xyz, 1.0);
+    }
     var color = vec4(1.0);
     if m == 43 {return vec4(in.tint_hurt.xyz,in.uv_sd.z);
     } else if m == 39 {
@@ -828,19 +854,18 @@ fn fs_weather(in: RainVertex) -> @location(0) vec4<f32> {
 }
 
 // Painting and particle sheets keep their own resolution instead of enlarging
-// every layer of the mob/armor array.
+// every layer of the mob/armor array. Sample them through the sampler at texel
+// centres: texelFetch (textureLoad) returns black on Adreno 305 for these.
+fn sheet_texel(texture: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
+    let size = vec2<f32>(textureDimensions(texture));
+    let pixel = clamp(vec2<i32>(floor(uv * size)), vec2<i32>(0),
+        vec2<i32>(size) - vec2<i32>(1));
+    return textureSampleLevel(texture, atlas_sampler,
+        (vec2<f32>(pixel) + vec2(0.5)) / size, 0.0);
+}
 fn sample_sheet(layer: u32, uv: vec2<f32>) -> vec4<f32> {
-    if layer==33u {
-        let size=vec2<u32>(256u,256u);
-        let pixel=clamp(vec2<i32>(floor(uv*vec2<f32>(size))),vec2<i32>(0),vec2<i32>(size)-vec2<i32>(1));
-        return textureLoad(paintings,pixel,0);
-    }
-    if layer==34u {
-        let size=vec2<u32>(256u,256u);
-        let pixel=clamp(vec2<i32>(floor(uv*vec2<f32>(size))),vec2<i32>(0),vec2<i32>(size)-vec2<i32>(1));
-        return textureLoad(particles,pixel,0);
-    }
-    let size=vec2<u32>(64u,64u);
-    let pixel=clamp(vec2<i32>(floor(uv*vec2<f32>(size))),vec2<i32>(0),vec2<i32>(size)-vec2<i32>(1));
-    return skin_texel(pixel,i32(layer));
+    if layer == 33u { return sheet_texel(paintings, uv); }
+    if layer == 34u { return sheet_texel(particles, uv); }
+    let pixel = clamp(vec2<i32>(floor(uv * 64.0)), vec2<i32>(0), vec2<i32>(63));
+    return skin_texel(pixel, i32(layer));
 }

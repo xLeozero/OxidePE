@@ -1031,8 +1031,9 @@ fn cache_clear_disabled_while_working() {
     );
     assert!(!gui.release_slider(), "camera drag applies live and does not save");
     gui.options_category(MULTIPLAYER_TAB);
-    // Make the helper turn pages until the row shows, as a player would.
-    gui.options_page = 1;
+    // The username editor joins the Multiplayer tab, so the two extra rows sit
+    // on the last page at this height. Make the helper turn there as a player would.
+    gui.options_page = 2;
     let cosmetics = at(
         &gui,
         Action::Change(crate::settings::Setting::DisableOsmCosmetics),
@@ -1043,7 +1044,6 @@ fn cache_clear_disabled_while_working() {
             crate::settings::Setting::DisableOsmCosmetics
         ))
     );
-    gui.options_page = 2;
     let cache = at(&gui, Action::ClearAppearanceCache);
     assert_eq!(gui.click(cache, (320, 240)), Some(Action::ClearAppearanceCache));
     gui.appearance_cache_busy = true;
@@ -1062,6 +1062,27 @@ fn cache_clear_disabled_while_working() {
             .iter()
             .any(|b| b.action == Action::ClearAppearanceCache)
     );
+}
+
+#[test]
+fn username_is_edited_from_the_multiplayer_tab() {
+    let mut gui = Gui::new(true);
+    gui.open_options();
+    gui.options_category(MULTIPLAYER_TAB);
+    let row = buttons(&gui, 320., 240.)
+        .into_iter()
+        .find(|b| b.action == Action::EditUsername)
+        .expect("Multiplayer tab shows the username editor");
+    assert!(row.label.starts_with("Username: "));
+    let at = [row.rect[0] + 4., row.rect[1] + 4.];
+    assert_eq!(gui.click(at, (320, 240)), Some(Action::EditUsername));
+    gui.edit_username();
+    gui.select_all();
+    gui.text("Vaxis");
+    gui.finish_username(true);
+    assert_eq!(gui.options.username, "Vaxis");
+    assert_eq!(gui.screen, Screen::Options);
+    assert_eq!(gui.options_tab, MULTIPLAYER_TAB);
 }
 #[test]
 fn settings_menus_fit() {

@@ -196,10 +196,11 @@ impl AudioOutput {
     /// Build the engine, output mix and a 48 kHz stereo PCM player. `None` on
     /// any OpenSL failure, which leaves the game silent but running.
     pub fn open() -> Option<Self> {
-        unsafe { Self::open_unsafe() }
+        Self::open_unsafe()
     }
 
-    unsafe fn open_unsafe() -> Option<Self> {
+    fn open_unsafe() -> Option<Self> {
+        unsafe {
         let mut engine: SlObjectItf = ptr::null();
         if slCreateEngine(
             &mut engine,
@@ -355,6 +356,7 @@ impl AudioOutput {
             queue,
             shared,
         })
+        }
     }
 }
 
@@ -410,44 +412,37 @@ fn fill(source: &mut MixerSource, buffer: &mut [i16]) {
     }
 }
 
-unsafe fn realize(object: SlObjectItf) -> bool {
+/// The vtable of a non-null OpenSL object, or None when either pointer is null.
+unsafe fn vtable<'a, T>(object: *const *const T) -> Option<&'a T> {
     if object.is_null() {
-        return false;
+        return None;
     }
-    let vtable = *object;
-    if vtable.is_null() {
-        return false;
+    let table = unsafe { *object };
+    if table.is_null() {
+        return None;
     }
-    let Some(realize) = (*vtable).realize else {
-        return false;
-    };
-    unsafe { realize(object, SL_BOOLEAN_FALSE) == SL_RESULT_SUCCESS }
+    Some(unsafe { &*table })
+}
+
+unsafe fn realize(object: SlObjectItf) -> bool {
+    unsafe {
+        vtable(object)
+            .and_then(|table| table.realize)
+            .is_some_and(|realize| realize(object, SL_BOOLEAN_FALSE) == SL_RESULT_SUCCESS)
+    }
 }
 
 unsafe fn get_interface<T>(object: SlObjectItf, id: SlInterfaceId, out: *mut T) -> bool {
-    if object.is_null() {
-        return false;
+    unsafe {
+        vtable(object)
+            .and_then(|table| table.get_interface)
+            .is_some_and(|get_interface| get_interface(object, id, out.cast()) == SL_RESULT_SUCCESS)
     }
-    let vtable = *object;
-    if vtable.is_null() {
-        return false;
-    }
-    let Some(get_interface) = (*vtable).get_interface else {
-        return false;
-    };
-    unsafe { get_interface(object, id, out.cast()) == SL_RESULT_SUCCESS }
 }
 
 unsafe fn destroy(object: SlObjectItf) {
-    if object.is_null() {
-        return;
-    }
-    let vtable = *object;
-    if vtable.is_null() {
-        return;
-    }
-    if let Some(destroy) = (*vtable).destroy {
-        unsafe { destroy(object) };
+    if let Some(destroy) = unsafe { vtable(object).and_then(|table| table.destroy) } {
+        unsafe { destroy(object) }
     }
 }
 
@@ -456,44 +451,26 @@ unsafe fn register_callback(
     callback: SlBufferQueueCallback,
     context: *mut c_void,
 ) -> bool {
-    if queue.is_null() {
-        return false;
+    unsafe {
+        vtable(queue)
+            .and_then(|table| table.register_callback)
+            .is_some_and(|register| register(queue, callback, context) == SL_RESULT_SUCCESS)
     }
-    let vtable = *queue;
-    if vtable.is_null() {
-        return false;
-    }
-    let Some(register_callback) = (*vtable).register_callback else {
-        return false;
-    };
-    unsafe { register_callback(queue, callback, context) == SL_RESULT_SUCCESS }
 }
 
 unsafe fn enqueue(queue: SlAndroidSimpleBufferQueueItf, buffer: &[i16]) -> bool {
-    if queue.is_null() {
-        return false;
-    }
-    let vtable = *queue;
-    if vtable.is_null() {
-        return false;
-    }
-    let Some(enqueue) = (*vtable).enqueue else {
-        return false;
-    };
     let bytes = (buffer.len() * std::mem::size_of::<i16>()) as SlUint32;
-    unsafe { enqueue(queue, buffer.as_ptr().cast(), bytes) == SL_RESULT_SUCCESS }
+    unsafe {
+        vtable(queue)
+            .and_then(|table| table.enqueue)
+            .is_some_and(|enqueue| enqueue(queue, buffer.as_ptr().cast(), bytes) == SL_RESULT_SUCCESS)
+    }
 }
 
 unsafe fn set_playing(play: SlPlayItf, state: SlUint32) -> bool {
-    if play.is_null() {
-        return false;
+    unsafe {
+        vtable(play)
+            .and_then(|table| table.set_play_state)
+            .is_some_and(|set_play_state| set_play_state(play, state) == SL_RESULT_SUCCESS)
     }
-    let vtable = *play;
-    if vtable.is_null() {
-        return false;
-    }
-    let Some(set_play_state) = (*vtable).set_play_state else {
-        return false;
-    };
-    unsafe { set_play_state(play, state) == SL_RESULT_SUCCESS }
 }

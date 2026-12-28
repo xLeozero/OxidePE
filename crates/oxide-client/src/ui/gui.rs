@@ -635,6 +635,36 @@ fn draw_minimap_button(b: &mut Builder<'_>, button: &Button, mouse: [f32; 2]) {
     }
 }
 
+/// The 200x20 button sprite has 3-pixel bevels on its left and right and a
+/// flat middle. Stretch the flat middle to any row width and keep the bevels
+/// at their native size. The previous two-half mapping assumed `bw <= 200`;
+/// wider rows (Options' phone-width rows) sampled past x=200 and clamped at
+/// the middle, leaving a dark vertical gap through every wide button/slider.
+fn draw_button_body(b: &mut Builder<'_>, [x, y, bw, bh]: [f32; 4], sy: f32) {
+    let cap = 3f32.min(bw / 2.);
+    let middle = (bw - 2. * cap).max(0.);
+    // The top and bottom bevels keep their size; only the interior stretches.
+    for (dy, dh, v, vh) in [
+        (0., 3., 0., 3.),
+        (3., (bh - 6.).max(0.), 3., 14.),
+        (bh - 3., 3., 17., 3.),
+    ] {
+        b.sprite([x, y + dy, cap, dh], [0., sy + v, cap, vh], 4.);
+        if middle > 0. {
+            b.sprite(
+                [x + cap, y + dy, middle, dh],
+                [cap, sy + v, 200. - 2. * cap, vh],
+                4.,
+            );
+        }
+        b.sprite(
+            [x + bw - cap, y + dy, cap, dh],
+            [200. - cap, sy + v, cap, vh],
+            4.,
+        );
+    }
+}
+
 fn draw_button(
     b: &mut Builder<'_>,
     button: &Button,
@@ -651,19 +681,7 @@ fn draw_button(
     } else {
         66.
     };
-    // The top and bottom bevels keep their size; only the interior stretches.
-    for (dy, dh, v, vh) in [
-        (0., 3., 0., 3.),
-        (3., (bh - 6.).max(0.), 3., 14.),
-        (bh - 3., 3., 17., 3.),
-    ] {
-        b.sprite([x, y + dy, bw / 2., dh], [0., sy + v, bw / 2., vh], 4.);
-        b.sprite(
-            [x + bw / 2., y + dy, bw / 2., dh],
-            [200. - bw / 2., sy + v, bw / 2., vh],
-            4.,
-        );
-    }
+    draw_button_body(b, [x, y, bw, bh], sy);
     if let Some(value) = slider {
         // A wide thumb, easy meat for a thumb on small screens: 16px of the
         // button sprite, centred on the value (so at the ends it overhangs
@@ -762,18 +780,7 @@ fn draw_two_line_button(b: &mut Builder<'_>, button: &Button, mouse: [f32; 2]) {
     } else {
         66.
     };
-    for (dy, dh, v, vh) in [
-        (0., 3., 0., 3.),
-        (3., bh - 6., 3., 14.),
-        (bh - 3., 3., 17., 3.),
-    ] {
-        b.sprite([x, y + dy, bw / 2., dh], [0., sy + v, bw / 2., vh], 4.);
-        b.sprite(
-            [x + bw / 2., y + dy, bw / 2., dh],
-            [200. - bw / 2., sy + v, bw / 2., vh],
-            4.,
-        );
-    }
+    draw_button_body(b, [x, y, bw, bh], sy);
     // Gold and aqua, as formatting codes §6 and §b; yellow and white under the mouse.
     let colors = if !button.enabled {
         [[160. / 255.; 3]; 2]

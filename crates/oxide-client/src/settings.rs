@@ -408,8 +408,8 @@ pub fn valid_username(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
 
-/// Number of touch-layout controls: the original eight plus Drop and Shift.
-pub const TOUCH_CONTROLS: usize = 10;
+/// Number of touch-layout controls: the original eight plus Drop, Shift and Close.
+pub const TOUCH_CONTROLS: usize = 11;
 
 /// Optional snap grid for the touch-layout editor (GUI pixels).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

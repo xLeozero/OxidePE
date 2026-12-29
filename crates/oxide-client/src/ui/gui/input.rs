@@ -425,7 +425,13 @@ impl Gui {
         if self.screen == Screen::TouchLayout {
             let offsets = self.options.touch_offsets();
             let rects = layout::editor_rects((w, h), &offsets);
-            if let Some(index) = rects.iter().position(|rect| inside(p, *rect)) {
+            if let Some(index) = rects
+                .iter()
+                .enumerate()
+                .position(|(index, rect)| {
+                    layout::editor_visible(self.layout_view, index) && inside(p, *rect)
+                })
+            {
                 self.layout_press = Some(crate::ui::gui::LayoutPress {
                     index,
                     start: p,

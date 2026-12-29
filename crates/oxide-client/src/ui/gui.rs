@@ -171,6 +171,7 @@ pub enum Action {
     TouchLayoutDone,
     TouchLayoutReset,
     TouchLayoutSnap,
+    TouchLayoutView(LayoutView),
     VideoSettings,
     MultiplayerSettings,
     OxideSettings,
@@ -252,6 +253,14 @@ pub struct SignEdit {
     pub lines: [String; 4],
     pub line: usize,
 }
+/// Which touch-control page the layout editor is showing. Gameplay has the
+/// in-world controls, Inventory has the container-only Close and Shift buttons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LayoutView {
+    #[default]
+    Gameplay,
+    Inventory,
+}
 /// A layout-editor press held until it either taps (selects) or moves (drags).
 #[derive(Clone, Copy)]
 pub struct LayoutPress {
@@ -325,6 +334,10 @@ pub struct Gui {
     pub layout_press: Option<LayoutPress>,
     /// Bitmask of controls selected for a group move in the layout editor.
     pub layout_selected: u16,
+    /// The layout editor page currently shown.
+    pub layout_view: LayoutView,
+    /// Screen the username editor returns to (Options' Multiplayer tab or the server list).
+    pub username_return: Screen,
     pub minimap_parent: Screen,
     pub minimap_access: Option<crate::minimap::Access>,
     pub waypoint_parent: Screen,
@@ -481,6 +494,7 @@ impl Gui {
     }
     /// Opens the player name for typing; it is the name multiplayer joins with.
     pub fn edit_username(&mut self) {
+        self.username_return = self.screen;
         self.screen = Screen::Username;
         self.input = self.options.username.clone();
         self.username_notice.clear();
@@ -499,9 +513,13 @@ impl Gui {
         }
         self.input.clear();
         self.username_notice.clear();
-        self.screen = Screen::Options;
-        self.options_tab = MULTIPLAYER_TAB;
-        self.options_page = 0;
+        if self.username_return == Screen::Multiplayer {
+            self.screen = Screen::Multiplayer;
+        } else {
+            self.screen = Screen::Options;
+            self.options_tab = MULTIPLAYER_TAB;
+            self.options_page = 0;
+        }
         self.focus(false);
     }
     pub fn finish_pet_name(&mut self, save: bool) {
@@ -565,6 +583,8 @@ impl Gui {
             layout_drag: None,
             layout_press: None,
             layout_selected: 0,
+            layout_view: LayoutView::Gameplay,
+            username_return: Screen::Options,
             minimap_parent: Screen::Main,
             minimap_access: None,
             waypoint_parent: Screen::Game,

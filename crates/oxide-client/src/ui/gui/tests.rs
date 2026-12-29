@@ -1085,6 +1085,30 @@ fn username_is_edited_from_the_multiplayer_tab() {
     assert_eq!(gui.options_tab, MULTIPLAYER_TAB);
 }
 #[test]
+fn username_is_also_in_the_multiplayer_menu() {
+    let mut gui = Gui::new(true);
+    gui.screen = Screen::Multiplayer;
+    let row = buttons(&gui, 320., 240.)
+        .into_iter()
+        .find(|b| b.action == Action::EditUsername)
+        .expect("server list has a compact Username button");
+    assert!(row.rect[0] + row.rect[2] <= 320. && row.rect[2] <= 100.);
+    assert_eq!(
+        gui.click([row.rect[0] + 4., row.rect[1] + 4.], (320, 240)),
+        Some(Action::EditUsername)
+    );
+    gui.edit_username();
+    assert_eq!(gui.screen, Screen::Username);
+    gui.finish_username(false);
+    assert_eq!(gui.screen, Screen::Multiplayer);
+    gui.edit_username();
+    gui.select_all();
+    gui.text("Vaxis");
+    gui.finish_username(true);
+    assert_eq!(gui.options.username, "Vaxis");
+    assert_eq!(gui.screen, Screen::Multiplayer);
+}
+#[test]
 fn touch_shift_setting_is_in_oxide_options() {
     use crate::settings::Setting;
     let mut gui = Gui::new(true);
@@ -2142,11 +2166,35 @@ fn touch_layout_editor_moves_its_controls() {
     assert_eq!(gui.options.touch_offsets()[7], [-20., 20.]);
     assert_eq!(gui.options.touch_layout.len(), crate::settings::TOUCH_CONTROLS);
     gui.release();
-    // Drop and Shift are editable too.
-    let rects = super::layout::editor_rects((320., 240.), &gui.options.touch_offsets());
+    // Drop is editable in the gameplay view; Shift and Close live in the
+    // inventory view, so Shift no longer overlaps the walk pad.
     assert_eq!(super::layout::EDITOR_CONTROLS[8], "Drop");
     assert_eq!(super::layout::EDITOR_CONTROLS[9], "Shift");
-    assert!(rects[8][2] > 0. && rects[9][3] > 0.);
+    assert_eq!(super::layout::EDITOR_CONTROLS[10], "Close");
+    assert!(super::layout::editor_visible(crate::ui::gui::LayoutView::Gameplay, 8));
+    assert!(!super::layout::editor_visible(crate::ui::gui::LayoutView::Gameplay, 9));
+    assert!(!super::layout::editor_visible(crate::ui::gui::LayoutView::Gameplay, 10));
+    assert!(super::layout::editor_visible(crate::ui::gui::LayoutView::Inventory, 9));
+    assert!(super::layout::editor_visible(crate::ui::gui::LayoutView::Inventory, 10));
+    let view = buttons(&gui, 320., 240.)
+        .into_iter()
+        .find(|button| {
+            button.action
+                == Action::TouchLayoutView(crate::ui::gui::LayoutView::Inventory)
+        })
+        .expect("layout editor has an Inventory view tab");
+    assert_eq!(view.label, "Inventory");
+    gui.layout_view = crate::ui::gui::LayoutView::Inventory;
+    gui.layout_selected = 0;
+    let rects = super::layout::editor_rects((320., 240.), &gui.options.touch_offsets());
+    assert_eq!(rects[10][1], 64., "Close starts below the top-left options");
+    for index in [9, 10] {
+        let [x, y, w, h] = rects[index];
+        gui.click([x + w / 2., y + h / 2.], size);
+        gui.drag([x + w / 2. + 20., y + h / 2. + 20.], size);
+        assert_eq!(gui.options.touch_offsets()[index], [20., 20.]);
+        gui.release();
+    }
     // Reset is its own button below the controls.
     let reset = buttons(&gui, 320., 240.)
         .into_iter()

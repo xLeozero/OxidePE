@@ -154,6 +154,8 @@ pub struct Hud {
     pub on_fire: bool,
     pub health: i16,
     pub cursor: [f32; 2],
+    /// Where the inventory paper doll looks; None is the neutral frontal pose.
+    pub portrait_cursor: Option<[f32; 2]>,
     pub look: Option<crate::player_appearance::Look>,
     pub third_person: bool,
     pub sleeping: bool,
@@ -507,9 +509,14 @@ impl Hud {
                 );
             }
             if window.kind == 4 {
-                let pose = crate::entity_mesh::PortraitPose::from_cursor(
-                    left + 51. - (self.cursor[0] / scale as f32).floor(),
-                    top + 25. - (self.cursor[1] / scale as f32).floor(),
+                let pose = self.portrait_cursor.map_or_else(
+                    crate::entity_mesh::PortraitPose::default,
+                    |cursor| {
+                        crate::entity_mesh::PortraitPose::from_cursor(
+                            left + 51. - (cursor[0] / scale as f32).floor(),
+                            top + 25. - (cursor[1] / scale as f32).floor(),
+                        )
+                    },
                 );
                 let mut doll = crate::entity_mesh::portrait_with_fire(
                     inventory,

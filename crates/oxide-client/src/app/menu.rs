@@ -404,8 +404,17 @@ impl App {
                 self.gui.layout_drag = None;
                 self.gui.layout_press = None;
                 self.gui.layout_selected = 0;
+                self.gui.layout_view = gui::LayoutView::Gameplay;
                 self.gui.screen = Screen::TouchLayout;
                 self.capture(false);
+            }
+            Action::TouchLayoutView(view) => {
+                if self.gui.layout_view != view {
+                    self.gui.layout_view = view;
+                    self.gui.layout_drag = None;
+                    self.gui.layout_press = None;
+                    self.gui.layout_selected = 0;
+                }
             }
             Action::TouchLayoutDone => {
                 self.gui.layout_drag = None;

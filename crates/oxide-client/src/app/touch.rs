@@ -25,6 +25,9 @@ enum Button {
     /// Quick-transfer modifier for container taps (the desktop Shift click),
     /// fixed on the left side while a container is open.
     Shift,
+    /// Closes a container / inventory window; like Pause, but its own control
+    /// so its default sits below the top-left HowManyItems buttons.
+    Close,
 }
 
 enum Finger {
@@ -92,8 +95,9 @@ impl Layout {
         let (size, gap, edge) = (64. * unit, 12. * unit, 16. * unit);
         // Top left, clear of the minimap and HowManyItems' panel on the right.
         let top = [104. * unit, 36. * unit];
-        let mut buttons = vec![(Button::Pause, [edge, edge, top[0], top[1]])];
+        let mut buttons = Vec::new();
         if !container {
+            buttons.push((Button::Pause, [edge, edge, top[0], top[1]]));
             // Diamond around the old block's centre: Use on top, Mine on the
             // left, Sneak on the right and Jump at the bottom. The radius keeps
             // diagonal neighbours at least `gap` apart.
@@ -124,9 +128,12 @@ impl Layout {
             let drop = 48. * unit;
             buttons.push((Button::Drop, [width - edge - drop, edge, drop, drop]));
         } else {
-            // The quick-transfer modifier sits on the left, clear of the
-            // centered container and HowManyItems' panel.
-            let y = (height / 2. - 32. * unit).max(edge + top[1] + gap);
+            // Close sits one row below the top-left HowManyItems buttons
+            // instead of covering them. Shift stays on the left, below Close
+            // and clear of the centered container/HowManyItems panel.
+            let close_y = edge + top[1] + gap;
+            buttons.push((Button::Close, [edge, close_y, top[0], top[1]]));
+            let y = (height / 2. - 32. * unit).max(close_y + top[1] + gap);
             buttons.push((Button::Shift, [edge, y, 64. * unit, 64. * unit]));
         }
         let mut stick_home = [edge + (STICK_RADIUS + 16.) * unit, floor - 64. * unit];
@@ -151,6 +158,7 @@ impl Layout {
                 Button::Chat => 7,
                 Button::Drop => 8,
                 Button::Shift => 9,
+                Button::Close => 10,
             };
             shift(rect, offsets.get(index).copied());
         }
@@ -399,7 +407,9 @@ impl App {
             Button::Mine => self.left_pressed(event_loop),
             Button::Use => self.right_button(ElementState::Pressed),
             Button::Inventory => self.game_key(KeyCode::KeyE, KeyCode::KeyE, event_loop),
-            Button::Pause => self.game_key(KeyCode::Escape, KeyCode::Escape, event_loop),
+            Button::Pause | Button::Close => {
+                self.game_key(KeyCode::Escape, KeyCode::Escape, event_loop)
+            }
             Button::Drop => self.touch_drop(),
             Button::Shift => {
                 if self.gui.options.touch_shift == crate::settings::ShiftMode::Toggle {
@@ -431,8 +441,23 @@ impl App {
             | Button::Pause
             | Button::Chat
             | Button::Drop
-            | Button::Shift => {}
+            | Button::Shift
+            | Button::Close => {}
         }
+    }
+
+    /// Whether the inventory paper doll should follow the pointer. With touch
+    /// controls and no pointer finger down, the hidden cursor (kept off-screen
+    /// so HowManyItems does not highlight a hovered item) would otherwise pin
+    /// the doll to the top-right; a neutral frontal pose is used instead until
+    /// the player actually touches the inventory.
+    pub(super) fn touch_portrait_uses_cursor(&self) -> bool {
+        !self.touch.active
+            || self
+                .touch
+                .fingers
+                .values()
+                .any(|finger| matches!(finger, Finger::Pointer { .. }))
     }
 
     /// Whether the touch Shift modifier is currently held (Hold mode) or latched
@@ -573,8 +598,8 @@ impl App {
                 Button::Mine => "Mine",
                 Button::Use => "Use",
                 Button::Inventory => "Inventory",
-                Button::Pause if self.item_browser_active() => "Close",
                 Button::Pause => "Pause",
+                Button::Close => "Close",
                 Button::Chat => "Chat",
                 Button::Drop => "",
                 Button::Shift => "Shift",

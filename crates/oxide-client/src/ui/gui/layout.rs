@@ -218,6 +218,13 @@ fn credits_buttons(add: &mut Add<'_>, w: f32, h: f32) {
 }
 
 fn server_list_buttons(gui: &Gui, add: &mut Add<'_>, w: f32, h: f32) {
+    // Discoverable from where people join servers, not only Options.
+    add(
+        [w - 100., 4., 84., 20.],
+        "Username...",
+        true,
+        Action::EditUsername,
+    );
     for (i, top, _) in gui.server_layout(h) {
         add(
             [w / 2. - 150., top, 270., SERVER_ROW_HEIGHT - 1.],
@@ -454,7 +461,7 @@ fn pause_buttons(gui: &Gui, add: &mut Add<'_>, w: f32, h: f32) {
 
 /// The controls the layout editor moves: the gameplay buttons, the stick,
 /// Chat, then Drop and Shift (which are visible only in their own screens).
-pub(super) const EDITOR_CONTROLS: [&str; 10] = [
+pub(super) const EDITOR_CONTROLS: [&str; 11] = [
     "Jump",
     "Sneak",
     "Mine",
@@ -465,7 +472,17 @@ pub(super) const EDITOR_CONTROLS: [&str; 10] = [
     "Chat",
     "Drop",
     "Shift",
+    "Close",
 ];
+
+/// Whether a control belongs to the layout editor's current view.
+pub(super) fn editor_visible(view: crate::ui::gui::LayoutView, index: usize) -> bool {
+    use crate::ui::gui::LayoutView;
+    match view {
+        LayoutView::Gameplay => index != 9 && index != 10,
+        LayoutView::Inventory => index == 9 || index == 10,
+    }
+}
 
 /// Where the touch controls sit in the layout editor, in GUI pixels. It uses the
 /// same units as the game's GUI-scaled layout, so saved offsets line up.
@@ -491,14 +508,16 @@ pub(super) fn editor_rects(
         [edge, floor - 128., 128., 128.],
         // Chat, after the walk stick so saved layouts keep their places.
         [edge + 2. * (top[0] + gap), edge, 64., top[1]],
-        // Drop (top-right, gameplay only) and Shift (left, containers only).
+        // Drop (top-right, gameplay only).
         [width - edge - 48., edge, 48., 48.],
+        // Shift (left) and Close (below the top-left options): containers only.
         [
             edge,
-            (height / 2. - 32.).max(edge + top[1] + gap),
+            (height / 2. - 32.).max(edge + top[1] + 2. * gap + top[1]),
             64.,
             64.,
         ],
+        [edge, edge + top[1] + gap, top[0], top[1]],
     ];
     for (rect, offset) in rects.iter_mut().zip(offsets) {
         rect[0] += offset[0];
@@ -778,6 +797,28 @@ fn options_panel_buttons(gui: &Gui, add: &mut Add<'_>, w: f32, h: f32) {
 }
 
 fn touch_layout_buttons(gui: &Gui, add: &mut Add<'_>, w: f32, h: f32) {
+    // View switcher just above the footer: gameplay controls and container
+    // controls (Close + Shift) are alternative screens, not one pile.
+    let [left, right] = [w / 2. - 106., w / 2. + 6.];
+    let view = |active: bool, name: &str| {
+        if active {
+            format!("[{name}]")
+        } else {
+            name.to_owned()
+        }
+    };
+    add(
+        [left, h - 47., 100., 18.],
+        &view(gui.layout_view == LayoutView::Gameplay, "Gameplay"),
+        true,
+        Action::TouchLayoutView(LayoutView::Gameplay),
+    );
+    add(
+        [right, h - 47., 100., 18.],
+        &view(gui.layout_view == LayoutView::Inventory, "Inventory"),
+        true,
+        Action::TouchLayoutView(LayoutView::Inventory),
+    );
     // Below the controls, clear of Jump, Mine and the stick.
     let width = 96.;
     let gap = 6.;

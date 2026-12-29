@@ -977,7 +977,7 @@ impl Gui {
     fn draw_touch_layout(&self, b: &mut Builder<'_>, w: f32, h: f32) {
         b.center("Change Layout", w / 2., 14., [1.; 3]);
         b.center(
-            "Tap to select, drag to move; Snap sets the grid",
+            "Tap selects, drag moves; view tabs switch sets",
             w / 2.,
             26.,
             [0.75; 3],
@@ -988,6 +988,9 @@ impl Gui {
             .zip(rects)
             .enumerate()
         {
+            if !layout::editor_visible(self.layout_view, index) {
+                continue;
+            }
             let dragging = self.layout_drag.is_some_and(|(drag, _)| drag == index);
             let selected = self.layout_selected & (1 << index) != 0;
             let lit = dragging || selected;

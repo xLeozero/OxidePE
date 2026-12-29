@@ -171,6 +171,11 @@ impl App {
         }
         self.hud.advance(dt.min(0.1), health);
         self.hud.cursor = self.cursor;
+        #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+        let portrait_cursor = self.touch_portrait_uses_cursor().then_some(self.cursor);
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        let portrait_cursor = Some(self.cursor);
+        self.hud.portrait_cursor = portrait_cursor;
         self.hud.third_person = self.perspective != camera::Perspective::FirstPerson;
         self.hud.fancy = self.gui.options.fancy;
         self.hud.flight_speed = (self.flight.active && self.gui.screen == gui::Screen::Game)

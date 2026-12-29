@@ -159,6 +159,8 @@ pub struct Hud {
     /// Physical pixels to raise the bottom hotbar cluster (touch spacing from
     /// Android's gesture inset); zero keeps the vanilla bottom-row layout.
     pub hotbar_lift: f32,
+    /// Tap to Interact has no centre cursor; the finger is the pointer.
+    pub hide_crosshair: bool,
     pub look: Option<crate::player_appearance::Look>,
     pub third_person: bool,
     pub sleeping: bool,
@@ -410,11 +412,13 @@ impl Hud {
             scale: scale as f32,
             glyph_widths,
         };
-        cross.sprite(
-            [(w / 2.).floor() - 7., (h / 2.).floor() - 7., 16., 16.],
-            [0., 0., 16., 16.],
-            5.,
-        );
+        if !self.hide_crosshair {
+            cross.sprite(
+                [(w / 2.).floor() - 7., (h / 2.).floor() - 7., 16., 16.],
+                [0., 0., 16., 16.],
+                5.,
+            );
+        }
         if let Some(speed) = self.flight_speed {
             b.text(
                 &format!("Flight enabled @ {speed}x speed"),

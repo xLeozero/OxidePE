@@ -134,6 +134,7 @@ pub enum Setting {
     F3Overlay,
     TouchShift,
     AutoJump,
+    TouchMode,
     TouchHotbarLift,
     TouchHotbarSize,
     DebugPerformance,
@@ -506,6 +507,43 @@ impl F3Mode {
 }
 /// How the touch Shift button for quick-transfer clicks behaves: held with
 /// another finger (the default) or tapped on and off.
+/// How touch taps interact with the world. Crosshair keeps the classic
+/// on-screen Mine/Use buttons and centre pick; Tap to Interact removes those
+/// buttons, picks the block or mob under the finger and uses Bedrock's
+/// tap-to-use / hold-to-break rhythm.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TouchMode {
+    #[default]
+    Crosshair,
+    Tap,
+}
+impl TouchMode {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Crosshair => "crosshair",
+            Self::Tap => "tap",
+        }
+    }
+    fn from_key(value: &str) -> Self {
+        if value.trim().eq_ignore_ascii_case("tap") {
+            Self::Tap
+        } else {
+            Self::Crosshair
+        }
+    }
+    pub fn next(self) -> Self {
+        match self {
+            Self::Crosshair => Self::Tap,
+            Self::Tap => Self::Crosshair,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Crosshair => "Crosshair",
+            Self::Tap => "Tap to Interact",
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ShiftMode {
     #[default]
@@ -561,6 +599,8 @@ pub struct Settings {
     /// Only acts while a touch controls the movement, so desktop mouse/keyboard
     /// movement is unchanged.
     pub auto_jump: bool,
+    /// Crosshair (classic buttons) or Tap to Interact (Bedrock-style touch).
+    pub touch_mode: TouchMode,
     /// Touch hotbar spacing from the bottom edge, in CSS pixels (0/24/48/72).
     pub touch_hotbar_lift: u8,
     /// Scale of the touch hotbar hit band, in percent (75/100/125/150).
@@ -769,6 +809,7 @@ impl Default for Settings {
             f3_overlay: F3Mode::Off,
             touch_shift: ShiftMode::Hold,
             auto_jump: true,
+            touch_mode: TouchMode::Crosshair,
             touch_hotbar_lift: 24,
             touch_hotbar_size: 100,
             debug_performance: false,
@@ -1064,6 +1105,7 @@ impl Settings {
             F3Overlay => format!("F3 Overlay: {}", self.f3_overlay.label()),
             TouchShift => format!("Touch Shift: {}", self.touch_shift.label()),
             AutoJump => format!("Auto Jump: {}", on(self.auto_jump)),
+            TouchMode => format!("Touch Mode: {}", self.touch_mode.label()),
             TouchHotbarLift => {
                 if self.touch_hotbar_lift == 0 {
                     "Hotbar Lift: Off".into()
@@ -1298,6 +1340,7 @@ impl Settings {
             F3Overlay => self.f3_overlay = self.f3_overlay.next(),
             TouchShift => self.touch_shift = self.touch_shift.next(),
             AutoJump => self.auto_jump = !self.auto_jump,
+            TouchMode => self.touch_mode = self.touch_mode.next(),
             TouchHotbarLift => {
                 self.touch_hotbar_lift = match self.touch_hotbar_lift {
                     0 => 24,
@@ -1556,6 +1599,9 @@ impl Settings {
             s.touch_shift = ShiftMode::from_key(v);
         }
         boolean!(auto_jump, "auto_jump");
+        if let Some(v) = values.get("touch_mode") {
+            s.touch_mode = TouchMode::from_key(v);
+        }
         if let Some(v) = values.get("touch_hotbar_lift").and_then(|v| v.parse::<u8>().ok()) {
             if matches!(v, 0 | 24 | 48 | 72) {
                 s.touch_hotbar_lift = v;
@@ -1792,6 +1838,7 @@ impl Settings {
         values.insert("f3_overlay".into(), self.f3_overlay.key().into());
         values.insert("touch_shift".into(), self.touch_shift.key().into());
         values.insert("auto_jump".into(), self.auto_jump.to_string());
+        values.insert("touch_mode".into(), self.touch_mode.key().into());
         values.insert("touch_hotbar_lift".into(), self.touch_hotbar_lift.to_string());
         values.insert("touch_hotbar_size".into(), self.touch_hotbar_size.to_string());
         values.insert("pet".into(), self.pet.key().into());

@@ -475,9 +475,18 @@ pub(super) const EDITOR_CONTROLS: [&str; 11] = [
     "Close",
 ];
 
-/// Whether a control belongs to the layout editor's current view.
-pub(super) fn editor_visible(view: crate::ui::gui::LayoutView, index: usize) -> bool {
+/// Whether a control belongs to the layout editor's current view. Tap to
+/// Interact hides the Mine and Use buttons in gameplay, so it hides their
+/// editor entries too; their saved offsets stay intact for Crosshair mode.
+pub(super) fn editor_visible(
+    mode: crate::settings::TouchMode,
+    view: crate::ui::gui::LayoutView,
+    index: usize,
+) -> bool {
     use crate::ui::gui::LayoutView;
+    if mode == crate::settings::TouchMode::Tap && matches!(index, 2 | 3) {
+        return false;
+    }
     match view {
         LayoutView::Gameplay => index != 9 && index != 10,
         LayoutView::Inventory => index == 9 || index == 10,
@@ -627,6 +636,7 @@ fn options_rows(gui: &Gui) -> Vec<(String, Action)> {
             }
             TOUCH_TAB => {
                 add_setting(&mut rows, gui, Setting::TouchSensitivity);
+                add_setting(&mut rows, gui, Setting::TouchMode);
                 add_setting(&mut rows, gui, Setting::AutoJump);
                 add_setting(&mut rows, gui, Setting::TouchHotbarLift);
                 add_setting(&mut rows, gui, Setting::TouchHotbarSize);

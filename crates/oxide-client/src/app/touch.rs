@@ -3,6 +3,11 @@
 //! the inventory and pause; a tap on the hotbar chooses its slot. In menus and containers a
 //! finger is the mouse. The controls appear with the first touch and go when the mouse is
 //! used, so a desktop browser keeps the mouse and keyboard.
+//!
+//! Touch Mode: Tap to Interact is the optional Pocket Edition style alternative. It hides
+//! the crosshair and Mine/Use buttons (Jump, Sneak, Drop and the menu buttons stay put): the
+//! finger picks the world point it touches, a tap places/uses a block or attacks a mob, and
+//! holding on a block breaks it. Movement controls are unchanged.
 
 use std::collections::HashMap;
 
@@ -56,6 +61,16 @@ enum Finger {
     Hotbar {
         slot: u8,
     },
+    /// Tap to Interact: pressed on a world target. A block waits up to
+    /// HOLD_DELAY for tap (place/use) vs hold (mine); an entity starts its
+    /// attack hold immediately. Moving past TAP_SLOP turns it into a Look.
+    Interact {
+        origin: [f32; 2],
+        at: [f32; 2],
+        started: web_time::Instant,
+        target: targeting::Target,
+        holding: bool,
+    },
 }
 
 #[derive(Default)]
@@ -64,6 +79,8 @@ pub(crate) struct Controls {
     pub active: bool,
     /// Latched state of the container Shift button in Toggle mode.
     pub shift_toggled: bool,
+    /// The finger currently owning a Tap to Interact gesture.
+    interact: Option<u64>,
     fingers: HashMap<u64, Finger>,
 }
 
@@ -83,6 +100,20 @@ struct Layout {
 const STICK_RADIUS: f32 = 48.;
 /// A still finger on a container stack this long splits it, like a right click.
 const SPLIT_HOLD: Duration = Duration::from_millis(450);
+/// Tap vs look-drag slop for Tap to Interact, in CSS pixels. Android's own
+/// touch slop is about 8 dp; 10 dp forgives thumb jitter during a hold while
+/// a deliberate look-drag still crosses it within ~50-100 ms.
+const TAP_SLOP: f32 = 10.;
+/// Hold-to-Break dwell. Bedrock-style touch layers use a 230 ms tap ceiling
+/// and a 240 ms hold threshold (e.g. Eaglercraft's bedrock-touch-ui uses
+/// tapMs 230 / holdMs 240; Bedrock's own inventory drag dwell is 180 ms).
+/// A finger still down after 240 ms therefore means "hold", while any
+/// ordinary tap released before then places/uses on release.
+const HOLD_DELAY: Duration = Duration::from_millis(240);
+/// Touch aim-assist radius around the finger for entities, in CSS pixels
+/// (about a 10 mm thumb pad). Blocks use the exact finger ray because their
+/// faces are already large targets.
+const TOUCH_AIM_RADIUS: f32 = 26.;
 
 impl Layout {
     fn new(
@@ -92,6 +123,7 @@ impl Layout {
         offsets: &[[f32; 2]],
         hotbar_lift: f32,
         hotbar_scale: f32,
+        tap_interact: bool,
     ) -> Self {
         let (width, height) = (size.0 as f32, size.1 as f32);
         let (scale, (gui_width, gui_height)) = hud::gui_size(size);
@@ -122,11 +154,15 @@ impl Layout {
             let at = |dx: f32, dy: f32| {
                 [cx + dx - size / 2., cy + dy - size / 2., size, size]
             };
+            buttons.push((Button::Jump, at(0., radius)));
+            buttons.push((Button::Sneak, at(radius, 0.)));
+            // Tap to Interact replaces Mine/Use with finger taps on the world;
+            // Jump and Sneak stay in their usual places for muscle memory.
+            if !tap_interact {
+                buttons.push((Button::Mine, at(-radius, 0.)));
+                buttons.push((Button::Use, at(0., -radius)));
+            }
             buttons.extend([
-                (Button::Jump, at(0., radius)),
-                (Button::Sneak, at(radius, 0.)),
-                (Button::Mine, at(-radius, 0.)),
-                (Button::Use, at(0., -radius)),
                 (
                     Button::Inventory,
                     [edge + top[0] + gap, edge, top[0], top[1]],
@@ -248,6 +284,7 @@ impl App {
             &self.gui.options.touch_offsets(),
             f32::from(self.gui.options.touch_hotbar_lift) * unit,
             f32::from(self.gui.options.touch_hotbar_size) / 100.,
+            self.gui.options.touch_mode == crate::settings::TouchMode::Tap,
         )
     }
 
@@ -256,11 +293,160 @@ impl App {
         self.gui.screen == gui::Screen::Game && !self.item_browser_active()
     }
 
+    /// What the finger is over in the world: the exact camera ray plus a
+    /// screen-space entity assist around the touch point. Works against any
+    /// Beta 1.7.3 server because the result is fed into the existing ordinary
+    /// attack/use commands, not a server query.
+    fn touch_pick(&self, at: [f32; 2]) -> Option<targeting::Target> {
+        let window = self.window.as_ref()?;
+        let size = window.inner_size();
+        if size.width == 0 || size.height == 0 {
+            return None;
+        }
+        let terrain = self
+            .remote
+            .as_ref()
+            .map(|session| &session.terrain)
+            .or(self.offline.as_ref())?;
+        let entities = self.remote.as_ref().map(|session| &session.entities);
+        // First-person rendering sits 0.1 blocks behind the eye
+        // (Camera::view, matching EntityRenderer.orientCamera). Using that
+        // same origin makes the finger ray line up with the pixels on screen;
+        // the 0.1 offset is negligible for reach.
+        let origin = self.camera.eye() - self.camera.forward().as_dvec3() * 0.1;
+        let direction = self
+            .camera
+            .touch_ray(at, (size.width, size.height))
+            .as_dvec3();
+        let aspect = size.width as f32 / size.height as f32;
+        let matrix = self.camera.pick_matrix(aspect);
+        let pixel = at;
+        let radius = TOUCH_AIM_RADIUS * self.canvas_pixels_per_css();
+        let project = |point: glam::DVec3| -> Option<[f32; 2]> {
+            let rel = (point - origin).as_vec3();
+            let clip = matrix * glam::Vec4::new(rel.x, rel.y, rel.z, 1.);
+            if clip.w <= 1e-4 {
+                return None;
+            }
+            let ndc = clip.truncate() / clip.w;
+            Some([
+                (ndc.x * 0.5 + 0.5) * size.width as f32,
+                (0.5 - ndc.y * 0.5) * size.height as f32,
+            ])
+        };
+        targeting::pick_touch(
+            terrain,
+            entities,
+            origin,
+            direction,
+            web_time::Instant::now(),
+            Some(targeting::TouchAim {
+                pixel,
+                radius,
+                project: &project,
+            }),
+        )
+    }
+
+    /// Whether a held touch target is still the same block/entity in reach
+    /// and visible.
+    fn touch_valid_target(&self, target: targeting::Target) -> Option<targeting::Target> {
+        let terrain = self
+            .remote
+            .as_ref()
+            .map(|session| &session.terrain)
+            .or(self.offline.as_ref())?;
+        let entities = self.remote.as_ref().map(|session| &session.entities);
+        targeting::valid_target(
+            terrain,
+            entities,
+            self.camera.eye(),
+            web_time::Instant::now(),
+            target,
+        )
+    }
+
+    /// A quick tap on a block: the ordinary right-click path (interact with
+    /// the block, or place the held block on the tapped face).
+    fn touch_use_target(&mut self, target: targeting::Target) {
+        self.touch_target = Some(target);
+        self.right_button(ElementState::Pressed);
+        self.right_button(ElementState::Released);
+    }
+
+    /// Runs every frame from about_to_wait: starts Hold-to-Break once the
+    /// finger has stayed on a block for HOLD_DELAY, and drops a hold whose
+    /// target vanished (block broken/moved out of reach, mob died/left).
+    pub(super) fn touch_tick(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(id) = self.touch.interact else {
+            self.touch_target = None;
+            return;
+        };
+        if !self.touch_in_game() || !self.captured {
+            if let Some(Finger::Interact { holding: true, .. }) =
+                self.touch.fingers.get(&id)
+            {
+                self.left_released();
+            }
+            self.touch.fingers.remove(&id);
+            self.touch.interact = None;
+            self.touch_target = None;
+            return;
+        }
+        let Some(Finger::Interact {
+            at,
+            started,
+            target,
+            holding,
+            ..
+        }) = self.touch.fingers.get(&id)
+        else {
+            self.touch.interact = None;
+            self.touch_target = None;
+            return;
+        };
+        let (at, started, target, holding) = (*at, *started, *target, *holding);
+        let Some(valid) = self.touch_valid_target(target) else {
+            if holding {
+                self.left_released();
+            }
+            self.touch.interact = None;
+            self.touch_target = None;
+            // The finger may keep moving as a look drag after its target is
+            // gone; it never keeps mining a different block behind it.
+            self.touch.fingers.insert(id, Finger::Look { last: at });
+            return;
+        };
+        if !holding {
+            if web_time::Instant::now().duration_since(started) < HOLD_DELAY {
+                return;
+            }
+            self.touch_target = Some(valid);
+            if let Some(Finger::Interact {
+                target, holding, ..
+            }) = self.touch.fingers.get_mut(&id)
+            {
+                *target = valid;
+                *holding = true;
+            }
+            self.left_pressed(event_loop);
+        } else {
+            self.touch_target = Some(valid);
+            if let Some(Finger::Interact { target, .. }) =
+                self.touch.fingers.get_mut(&id)
+            {
+                *target = valid;
+            }
+        }
+    }
+
     /// The mouse was used: hide the touch controls and let go of what they hold.
     pub(super) fn mouse_used(&mut self) {
         if self.touch.active {
             self.touch.active = false;
             self.touch.fingers.clear();
+            self.touch.interact = None;
+            self.touch_target = None;
             self.keys.clear();
             self.attacking = false;
             self.using_item = false;
@@ -337,7 +523,37 @@ impl App {
             .fingers
             .values()
             .any(|f| matches!(f, Finger::Stick { .. }));
-        let finger = if at[0] < layout.width / 2. && !stick {
+        let left_half = at[0] < layout.width / 2.;
+        // Tap to Interact uses the world-touch area (right half, or the left
+        // half once the stick finger already owns the left thumb) as a direct
+        // pointer. The stick keeps its existing left-half start area.
+        if self.gui.options.touch_mode == crate::settings::TouchMode::Tap
+            && self.touch.interact.is_none()
+            && !(left_half && !stick)
+            && let Some(target) = self.touch_pick(at)
+        {
+            let now = web_time::Instant::now();
+            let holding = matches!(target, targeting::Target::Entity(_));
+            self.touch.interact = Some(id);
+            self.touch_target = Some(target);
+            self.touch.fingers.insert(
+                id,
+                Finger::Interact {
+                    origin: at,
+                    at,
+                    started: now,
+                    target,
+                    holding,
+                },
+            );
+            if holding {
+                // Tapping a mob reacts on touch-down, like clicking it; a
+                // drag past the slop cancels the hold and starts turning.
+                self.left_pressed(event_loop);
+            }
+            return;
+        }
+        let finger = if left_half && !stick {
             Finger::Stick { origin: at, at }
         } else {
             Finger::Look { last: at }
@@ -347,6 +563,30 @@ impl App {
 
     fn touch_move(&mut self, id: u64, to: [f32; 2]) {
         let unit = self.canvas_pixels_per_css();
+        if let Some(Finger::Interact {
+            origin,
+            at,
+            holding,
+            ..
+        }) = self.touch.fingers.get(&id)
+        {
+            let (origin, holding) = (*origin, *holding);
+            let slop = TAP_SLOP * unit;
+            if (to[0] - origin[0]).hypot(to[1] - origin[1]) > slop {
+                // Deliberate drag: it is a look gesture, not a tap/hold.
+                if holding {
+                    self.left_released();
+                }
+                self.touch.interact = None;
+                self.touch_target = None;
+                self.touch.fingers.insert(id, Finger::Look { last: to });
+            } else if let Some(Finger::Interact { at, .. }) =
+                self.touch.fingers.get_mut(&id)
+            {
+                *at = to;
+            }
+            return;
+        }
         let hotbar = self
             .touch
             .fingers
@@ -403,6 +643,19 @@ impl App {
         match self.touch.fingers.remove(&id) {
             Some(Finger::Stick { .. }) => self.set_stick(0., 0.),
             Some(Finger::Button { button, .. }) => self.touch_release(button, event_loop),
+            Some(Finger::Interact {
+                target, holding, ..
+            }) => {
+                // `left_released` re-reads the touch target while aborting a
+                // dig, so clear it only after the release path has run.
+                if holding {
+                    self.left_released();
+                } else if let Some(valid) = self.touch_valid_target(target) {
+                    self.touch_use_target(valid);
+                }
+                self.touch.interact = None;
+                self.touch_target = None;
+            }
             Some(Finger::Pointer { .. }) => {
                 self.left_released();
                 // A held stack stays under the last touch point instead of
@@ -533,6 +786,8 @@ impl App {
     /// app loses focus without opening a menu.
     pub(super) fn touch_reset(&mut self) {
         self.touch.fingers.clear();
+        self.touch.interact = None;
+        self.touch_target = None;
         self.keys.clear();
         self.attacking = false;
         self.using_item = false;

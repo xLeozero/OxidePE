@@ -380,6 +380,8 @@ impl ApplicationHandler for App {
         if self.benchmark.is_some() {
             self.drive_benchmark(event_loop);
         }
+        #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+        self.touch_tick(event_loop);
         if let Err(error) = self.update_interactions() {
             self.error = Some(error);
             event_loop.exit();

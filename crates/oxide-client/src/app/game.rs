@@ -91,6 +91,7 @@ impl App {
             self.interaction.reset();
             self.feedback.clear();
             self.target = None;
+            self.touch_target = None;
         }
         if let Some(feet) = session.dismount_position.take() {
             self.player.teleport(feet);
@@ -459,13 +460,24 @@ impl App {
         else {
             return Ok(());
         };
-        self.target = targeting::pick(
-            terrain,
-            self.remote.as_ref().map(|s| &s.entities),
-            self.camera.eye(),
-            self.camera.forward().as_dvec3(),
-            now,
-        );
+        // In Tap to Interact the finger is the pointer: no centre crosshair
+        // pick is computed, so a block at the screen centre is not outlined
+        // behind the player's back. The touch target takes over only while a
+        // finger is on the world.
+        let tap_touch = self.touch_active()
+            && self.gui.options.touch_mode == settings::TouchMode::Tap;
+        let camera_target = if tap_touch {
+            None
+        } else {
+            targeting::pick(
+                terrain,
+                self.remote.as_ref().map(|s| &s.entities),
+                self.camera.eye(),
+                self.camera.forward().as_dvec3(),
+                now,
+            )
+        };
+        self.target = self.touch_target.or(camera_target);
         let inventory = self
             .remote
             .as_ref()

@@ -429,7 +429,8 @@ impl Gui {
                 .iter()
                 .enumerate()
                 .position(|(index, rect)| {
-                    layout::editor_visible(self.layout_view, index) && inside(p, *rect)
+                    layout::editor_visible(self.options.touch_mode, self.layout_view, index)
+                        && inside(p, *rect)
                 })
             {
                 self.layout_press = Some(crate::ui::gui::LayoutPress {

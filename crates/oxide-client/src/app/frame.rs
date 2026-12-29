@@ -176,11 +176,14 @@ impl App {
         #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
         let portrait_cursor = Some(self.cursor);
         self.hud.portrait_cursor = portrait_cursor;
-        self.hud.hotbar_lift = if self.touch_active() {
+        let touch_playing = self.touch_active();
+        self.hud.hotbar_lift = if touch_playing {
             f32::from(self.gui.options.touch_hotbar_lift) * self.canvas_pixels_per_css()
         } else {
             0.
         };
+        self.hud.hide_crosshair =
+            touch_playing && self.gui.options.touch_mode == settings::TouchMode::Tap;
         self.hud.third_person = self.perspective != camera::Perspective::FirstPerson;
         self.hud.fancy = self.gui.options.fancy;
         self.hud.flight_speed = (self.flight.active && self.gui.screen == gui::Screen::Game)

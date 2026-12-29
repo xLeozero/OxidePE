@@ -988,7 +988,7 @@ impl Gui {
             .zip(rects)
             .enumerate()
         {
-            if !layout::editor_visible(self.layout_view, index) {
+            if !layout::editor_visible(self.options.touch_mode, self.layout_view, index) {
                 continue;
             }
             let dragging = self.layout_drag.is_some_and(|(drag, _)| drag == index);

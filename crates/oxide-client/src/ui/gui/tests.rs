@@ -1180,6 +1180,23 @@ fn touch_hotbar_spacing_options_work() {
     assert_eq!(gui.options.label(Setting::TouchHotbarSize), "Hotbar Touch Size: 125%");
 }
 #[test]
+fn touch_mode_setting_switches_controls() {
+    use crate::settings::Setting;
+    let mut gui = Gui::new(true);
+    gui.open_options();
+    gui.options_category(TOUCH_TAB);
+    let row = buttons(&gui, 320., 240.)
+        .into_iter()
+        .find(|b| b.action == Action::Change(Setting::TouchMode))
+        .expect("Touch tab has the Touch Mode switch");
+    assert_eq!(row.label, "Touch Mode: Crosshair");
+    gui.options.change(Setting::TouchMode);
+    assert_eq!(gui.options.touch_mode, crate::settings::TouchMode::Tap);
+    assert_eq!(gui.options.label(Setting::TouchMode), "Touch Mode: Tap to Interact");
+    gui.options.change(Setting::TouchMode);
+    assert_eq!(gui.options.touch_mode, crate::settings::TouchMode::Crosshair);
+}
+#[test]
 fn settings_menus_fit() {
     use crate::settings::Setting;
     let mut gui = Gui::new(true);
@@ -2222,11 +2239,20 @@ fn touch_layout_editor_moves_its_controls() {
     assert_eq!(super::layout::EDITOR_CONTROLS[8], "Drop");
     assert_eq!(super::layout::EDITOR_CONTROLS[9], "Shift");
     assert_eq!(super::layout::EDITOR_CONTROLS[10], "Close");
-    assert!(super::layout::editor_visible(crate::ui::gui::LayoutView::Gameplay, 8));
-    assert!(!super::layout::editor_visible(crate::ui::gui::LayoutView::Gameplay, 9));
-    assert!(!super::layout::editor_visible(crate::ui::gui::LayoutView::Gameplay, 10));
-    assert!(super::layout::editor_visible(crate::ui::gui::LayoutView::Inventory, 9));
-    assert!(super::layout::editor_visible(crate::ui::gui::LayoutView::Inventory, 10));
+    let cross = crate::settings::TouchMode::Crosshair;
+    assert!(super::layout::editor_visible(cross, crate::ui::gui::LayoutView::Gameplay, 2));
+    assert!(super::layout::editor_visible(cross, crate::ui::gui::LayoutView::Gameplay, 3));
+    assert!(super::layout::editor_visible(cross, crate::ui::gui::LayoutView::Gameplay, 8));
+    assert!(!super::layout::editor_visible(cross, crate::ui::gui::LayoutView::Gameplay, 9));
+    assert!(!super::layout::editor_visible(cross, crate::ui::gui::LayoutView::Gameplay, 10));
+    assert!(super::layout::editor_visible(cross, crate::ui::gui::LayoutView::Inventory, 9));
+    assert!(super::layout::editor_visible(cross, crate::ui::gui::LayoutView::Inventory, 10));
+    // Tap to Interact replaces Mine/Use with finger taps: hidden in the editor.
+    let tap = crate::settings::TouchMode::Tap;
+    assert!(!super::layout::editor_visible(tap, crate::ui::gui::LayoutView::Gameplay, 2));
+    assert!(!super::layout::editor_visible(tap, crate::ui::gui::LayoutView::Gameplay, 3));
+    assert!(super::layout::editor_visible(tap, crate::ui::gui::LayoutView::Gameplay, 0));
+    assert!(super::layout::editor_visible(tap, crate::ui::gui::LayoutView::Gameplay, 8));
     let view = buttons(&gui, 320., 240.)
         .into_iter()
         .find(|button| {

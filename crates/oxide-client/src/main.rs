@@ -602,6 +602,7 @@ fn run(
         cursor: [0.; 2],
         interaction: interactions::Controller::default(),
         target: None,
+        touch_target: None,
         using_item: false,
         last_interaction: Instant::now(),
         hud_visible: true,
@@ -757,6 +758,9 @@ struct App {
     cursor: [f32; 2],
     interaction: interactions::Controller,
     target: Option<targeting::Target>,
+    /// Block or entity under the active Tap to Interact finger; overrides the
+    /// crosshair pick while the finger is pending or holding.
+    touch_target: Option<targeting::Target>,
     using_item: bool,
     last_interaction: Instant,
     attacking: bool,

@@ -140,6 +140,7 @@ impl App {
         self.gui.active_mesh_threads = None;
         self.offline = Some(Terrain::empty());
         self.target = None;
+        self.touch_target = None;
         self.feedback.clear();
         if let Some(r) = &mut self.renderer {
             r.clear_world();

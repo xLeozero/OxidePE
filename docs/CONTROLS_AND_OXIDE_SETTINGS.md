@@ -22,3 +22,9 @@ Reference behaviour was checked against the Beta 1.7.3 client JAR with SHA-1
 `43db9b498cb67058d2e12d394e6507722e71bb45`. The relevant classes are
 `GuiSlider`, `GuiButton`, `GuiOptions`, `GameSettings` and `EntityRenderer`.
 The English endpoint labels come from `lang/en_US.lang`.
+
+## Touch controls
+
+See [TOUCH_INTERACTIONS.md](TOUCH_INTERACTIONS.md) for the Touch Mode: Tap to
+Interact gesture map, the bottom-left walk zone settings, and the full
+Beta 1.7.3 block/entity/air-item interaction manifest.

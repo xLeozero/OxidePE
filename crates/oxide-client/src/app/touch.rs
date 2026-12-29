@@ -6,8 +6,12 @@
 //!
 //! Touch Mode: Tap to Interact is the optional Pocket Edition style alternative. It hides
 //! the crosshair and Mine/Use buttons (Jump, Sneak, Drop and the menu buttons stay put): the
-//! finger picks the world point it touches, a tap places/uses a block or attacks a mob, and
-//! holding on a block breaks it. Movement controls are unchanged.
+//! finger picks the world point it touches. A tap places/uses a block (or uses an item in
+//! air, or a mob/vehicle with the item that interacts with it), a tap on a mob attacks it,
+//! and holding on a block breaks it. Once a hold begins, the finger can drag to pan the
+//! camera while the attack stays held; the touched block stays selected until it breaks,
+//! then the hold follows the centre of the screen like a held mouse button. Only the
+//! bottom-left walk zone starts the movement stick, so the rest of the screen stays free.
 
 use std::collections::HashMap;
 
@@ -33,6 +37,18 @@ enum Button {
     /// Closes a container / inventory window; like Pause, but its own control
     /// so its default sits below the top-left HowManyItems buttons.
     Close,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InteractAction {
+    /// A finger on a block (or empty air with a usable item): released before
+    /// HOLD_DELAY is a tap (Use), staying down on a block starts mining.
+    Block,
+    /// A finger on an attackable mob/player: the attack is held from press.
+    Attack,
+    /// Empty air with an item that works with no block target (bow, snowball,
+    /// egg, fishing rod, boat, buckets, food): a tap sends Use(None).
+    AirUse,
 }
 
 enum Finger {
@@ -62,14 +78,18 @@ enum Finger {
         slot: u8,
     },
     /// Tap to Interact: pressed on a world target. A block waits up to
-    /// HOLD_DELAY for tap (place/use) vs hold (mine); an entity starts its
-    /// attack hold immediately. Moving past TAP_SLOP turns it into a Look.
+    /// HOLD_DELAY for tap (place/use) vs hold (mine); an attackable entity
+    /// starts its attack hold immediately. Once holding, moving past
+    /// TAP_SLOP pans the camera while the attack stays held; before holding,
+    /// moving past the slop cancels the pending tap into a Look.
     Interact {
         origin: [f32; 2],
         at: [f32; 2],
         started: web_time::Instant,
-        target: targeting::Target,
+        target: Option<targeting::Target>,
+        action: InteractAction,
         holding: bool,
+        dragging: bool,
     },
 }
 
@@ -94,6 +114,8 @@ struct Layout {
     hotbar_lift: f32,
     hotbar_scale: f32,
     stick_home: [f32; 2],
+    /// Bottom-left rectangle where a new finger starts the walk stick.
+    stick_zone: [f32; 4],
 }
 
 /// How far the stick's knob travels, in CSS pixels; a quarter of it does nothing.
@@ -124,6 +146,7 @@ impl Layout {
         hotbar_lift: f32,
         hotbar_scale: f32,
         tap_interact: bool,
+        stick_zone: [f32; 4],
     ) -> Self {
         let (width, height) = (size.0 as f32, size.1 as f32);
         let (scale, (gui_width, gui_height)) = hud::gui_size(size);
@@ -223,6 +246,7 @@ impl Layout {
             hotbar_lift,
             hotbar_scale,
             stick_home,
+            stick_zone,
         }
     }
 
@@ -277,6 +301,10 @@ impl App {
         // only the Close control is left over them.
         let container = self.item_browser_active();
         let unit = self.canvas_pixels_per_css();
+        let stick_zone = self
+            .gui
+            .options
+            .walk_zone(size.width as f32, size.height as f32);
         Layout::new(
             (size.width, size.height),
             unit,
@@ -285,6 +313,7 @@ impl App {
             f32::from(self.gui.options.touch_hotbar_lift) * unit,
             f32::from(self.gui.options.touch_hotbar_size) / 100.,
             self.gui.options.touch_mode == crate::settings::TouchMode::Tap,
+            stick_zone,
         )
     }
 
@@ -366,17 +395,92 @@ impl App {
         )
     }
 
-    /// A quick tap on a block: the ordinary right-click path (interact with
-    /// the block, or place the held block on the tapped face).
+    /// The target for a finger that is holding the attack down: keep the
+    /// touched block/mob while it is valid, otherwise follow the centre aim
+    /// so panning sweeps across the next block (desktop hold behaviour).
+    fn touch_held_target(
+        &self,
+        current: Option<targeting::Target>,
+    ) -> Option<targeting::Target> {
+        let terrain = self
+            .remote
+            .as_ref()
+            .map(|session| &session.terrain)
+            .or(self.offline.as_ref())?;
+        let entities = self.remote.as_ref().map(|session| &session.entities);
+        targeting::held_target(
+            terrain,
+            entities,
+            self.camera.eye(),
+            self.camera.forward().as_dvec3(),
+            web_time::Instant::now(),
+            current,
+        )
+    }
+
+    /// The held hotbar stack, for deciding whether a tap is an attack, a
+    /// right-click on an entity, or a right-click in empty air.
+    fn touch_held_id(&self) -> Option<u16> {
+        let inventory = self
+            .remote
+            .as_ref()
+            .map_or(&self.offline_inventory, |session| &session.inventory);
+        inventory
+            .held()
+            .filter(|stack| stack.count > 0)
+            .map(|stack| stack.id)
+    }
+
+    /// Whether tapping this entity is right-click use rather than attack
+    /// (boats/minecarts, milking/shearing/dyeing/taming/saddling).
+    fn touch_uses_on_entity(&self, id: i32) -> bool {
+        let Some(entities) = self.remote.as_ref().map(|session| &session.entities) else {
+            return false;
+        };
+        let Some(entity) = entities.tracked.get(&id) else {
+            return false;
+        };
+        crate::placement::uses_item_on_entity(
+            &entity.kind,
+            entity.byte(16),
+            self.touch_held_id(),
+        )
+    }
+
+    /// Whether the held item can be right-clicked in empty air (bow, thrown
+    /// items, fishing rod, boat, buckets, food).
+    fn touch_uses_in_air(&self) -> bool {
+        self.touch_held_id()
+            .is_some_and(crate::placement::uses_item_in_air)
+    }
+
+    /// Whether a touch with this held item fires along the camera view
+    /// (bow/snowball/egg/fishing rod) instead of meleeing the tapped mob.
+    fn touch_uses_at_view(&self) -> bool {
+        self.touch_held_id()
+            .is_some_and(crate::placement::uses_item_at_view)
+    }
+
+    /// A quick tap on a block or entity: the ordinary right-click path
+    /// (interact with the block/entity, or place the held block on the face).
     fn touch_use_target(&mut self, target: targeting::Target) {
         self.touch_target = Some(target);
         self.right_button(ElementState::Pressed);
         self.right_button(ElementState::Released);
     }
 
+    /// A tap on empty air with an item that needs no block (Use(None)).
+    fn touch_use_air(&mut self) {
+        self.touch_target = None;
+        self.target = None;
+        self.right_button(ElementState::Pressed);
+        self.right_button(ElementState::Released);
+    }
+
     /// Runs every frame from about_to_wait: starts Hold-to-Break once the
-    /// finger has stayed on a block for HOLD_DELAY, and drops a hold whose
-    /// target vanished (block broken/moved out of reach, mob died/left).
+    /// finger has stayed on a block for HOLD_DELAY; while an attack is held
+    /// keeps the touched target or follows the centre aim after it breaks;
+    /// drops a pending tap whose target vanished.
     pub(super) fn touch_tick(&mut self, event_loop: &ActiveEventLoop) {
         let Some(id) = self.touch.interact else {
             self.touch_target = None;
@@ -397,6 +501,7 @@ impl App {
             at,
             started,
             target,
+            action,
             holding,
             ..
         }) = self.touch.fingers.get(&id)
@@ -405,38 +510,50 @@ impl App {
             self.touch_target = None;
             return;
         };
-        let (at, started, target, holding) = (*at, *started, *target, *holding);
-        let Some(valid) = self.touch_valid_target(target) else {
-            if holding {
-                self.left_released();
-            }
-            self.touch.interact = None;
-            self.touch_target = None;
-            // The finger may keep moving as a look drag after its target is
-            // gone; it never keeps mining a different block behind it.
-            self.touch.fingers.insert(id, Finger::Look { last: at });
-            return;
-        };
+        let (at, started, target, action, holding) =
+            (*at, *started, *target, *action, *holding);
         if !holding {
-            if web_time::Instant::now().duration_since(started) < HOLD_DELAY {
+            if action == InteractAction::AirUse {
+                self.touch_target = None;
                 return;
             }
+            let Some(valid) = target.and_then(|target| self.touch_valid_target(target)) else {
+                self.touch.interact = None;
+                self.touch_target = None;
+                // A pending block that vanished turns the finger back into a
+                // look drag; no command was sent for it.
+                self.touch.fingers.insert(id, Finger::Look { last: at });
+                return;
+            };
+            if web_time::Instant::now().duration_since(started) < HOLD_DELAY {
+                self.touch_target = Some(valid);
+                if let Some(Finger::Interact { target, .. }) = self.touch.fingers.get_mut(&id)
+                {
+                    *target = Some(valid);
+                }
+                return;
+            }
+            // The dwell elapsed: hold the left button on this block.
             self.touch_target = Some(valid);
+            self.target = Some(valid);
             if let Some(Finger::Interact {
                 target, holding, ..
             }) = self.touch.fingers.get_mut(&id)
             {
-                *target = valid;
+                *target = Some(valid);
                 *holding = true;
             }
             self.left_pressed(event_loop);
-        } else {
-            self.touch_target = Some(valid);
-            if let Some(Finger::Interact { target, .. }) =
-                self.touch.fingers.get_mut(&id)
-            {
-                *target = valid;
-            }
+            return;
+        }
+        // Attack held: keep the same target while it exists; after it breaks
+        // or dies, aim at the centre of the screen so the same held finger can
+        // mine/attack the next one without lifting.
+        let next = self.touch_held_target(target);
+        self.touch_target = next;
+        self.target = next;
+        if let Some(Finger::Interact { target, .. }) = self.touch.fingers.get_mut(&id) {
+            *target = next;
         }
     }
 
@@ -523,37 +640,112 @@ impl App {
             .fingers
             .values()
             .any(|f| matches!(f, Finger::Stick { .. }));
-        let left_half = at[0] < layout.width / 2.;
-        // Tap to Interact uses the world-touch area (right half, or the left
-        // half once the stick finger already owns the left thumb) as a direct
-        // pointer. The stick keeps its existing left-half start area.
+        let in_stick_zone = inside(at, layout.stick_zone);
+        // Tap to Interact uses the world outside the bottom-left walk zone as
+        // a direct pointer. Once a stick finger owns the left thumb, a second
+        // finger anywhere (even in the zone) is a pointer.
         if self.gui.options.touch_mode == crate::settings::TouchMode::Tap
             && self.touch.interact.is_none()
-            && !(left_half && !stick)
-            && let Some(target) = self.touch_pick(at)
+            && !(in_stick_zone && !stick)
         {
             let now = web_time::Instant::now();
-            let holding = matches!(target, targeting::Target::Entity(_));
-            self.touch.interact = Some(id);
-            self.touch_target = Some(target);
-            self.touch.fingers.insert(
-                id,
-                Finger::Interact {
-                    origin: at,
-                    at,
-                    started: now,
-                    target,
-                    holding,
-                },
-            );
-            if holding {
-                // Tapping a mob reacts on touch-down, like clicking it; a
-                // drag past the slop cancels the hold and starts turning.
-                self.left_pressed(event_loop);
+            if let Some(target) = self.touch_pick(at) {
+                match target {
+                    targeting::Target::Entity(entity) if self.touch_uses_on_entity(entity) => {
+                        // Right-click use on a mob or vehicle (milk, shear,
+                        // dye, tame, saddle, board or open): act at once and
+                        // leave the finger as a look drag so moving it does
+                        // not turn the use into an attack.
+                        self.touch_use_target(target);
+                        self.touch_target = None;
+                        self.touch.fingers.insert(id, Finger::Look { last: at });
+                        return;
+                    }
+                    targeting::Target::Entity(_) => {
+                        if self.touch_uses_at_view() {
+                            // A bow or thrown item aimed at a mob fires along
+                            // the camera instead of punching it, just as a
+                            // right click would. Tapping the mob is the tap;
+                            // dragging still looks around.
+                            self.touch.interact = Some(id);
+                            self.touch_target = None;
+                            self.touch.fingers.insert(
+                                id,
+                                Finger::Interact {
+                                    origin: at,
+                                    at,
+                                    started: now,
+                                    target: None,
+                                    action: InteractAction::AirUse,
+                                    holding: false,
+                                    dragging: false,
+                                },
+                            );
+                            return;
+                        }
+                        // Attackable mob/player: hold left from touch-down.
+                        self.touch.interact = Some(id);
+                        self.touch_target = Some(target);
+                        // left_pressed checks self.target to detect a miss;
+                        // set it first or the 10-tick punch delay blocks the
+                        // attack command while the arm still swings.
+                        self.target = Some(target);
+                        self.touch.fingers.insert(
+                            id,
+                            Finger::Interact {
+                                origin: at,
+                                at,
+                                started: now,
+                                target: Some(target),
+                                action: InteractAction::Attack,
+                                holding: true,
+                                dragging: false,
+                            },
+                        );
+                        self.left_pressed(event_loop);
+                        return;
+                    }
+                    targeting::Target::Block(_) => {
+                        self.touch.interact = Some(id);
+                        self.touch_target = Some(target);
+                        self.touch.fingers.insert(
+                            id,
+                            Finger::Interact {
+                                origin: at,
+                                at,
+                                started: now,
+                                target: Some(target),
+                                action: InteractAction::Block,
+                                holding: false,
+                                dragging: false,
+                            },
+                        );
+                        return;
+                    }
+                }
             }
-            return;
+            // Empty air: an item with a right-click air action (bow, thrown
+            // items, rod, boat, buckets, food) waits for a tap; a tool or
+            // block just starts a look drag.
+            if self.touch_uses_in_air() {
+                self.touch.interact = Some(id);
+                self.touch_target = None;
+                self.touch.fingers.insert(
+                    id,
+                    Finger::Interact {
+                        origin: at,
+                        at,
+                        started: now,
+                        target: None,
+                        action: InteractAction::AirUse,
+                        holding: false,
+                        dragging: false,
+                    },
+                );
+                return;
+            }
         }
-        let finger = if left_half && !stick {
+        let finger = if in_stick_zone && !stick {
             Finger::Stick { origin: at, at }
         } else {
             Finger::Look { last: at }
@@ -567,22 +759,55 @@ impl App {
             origin,
             at,
             holding,
+            dragging,
             ..
         }) = self.touch.fingers.get(&id)
         {
-            let (origin, holding) = (*origin, *holding);
+            let (origin, at, holding, dragging) = (*origin, *at, *holding, *dragging);
             let slop = TAP_SLOP * unit;
-            if (to[0] - origin[0]).hypot(to[1] - origin[1]) > slop {
-                // Deliberate drag: it is a look gesture, not a tap/hold.
-                if holding {
-                    self.left_released();
+            let moved = (to[0] - origin[0]).hypot(to[1] - origin[1]);
+            if holding {
+                // Once the attack is held, dragging pans the camera while it
+                // stays held; it never cancels mining/attacking. The first
+                // past-slop move is applied from the press point so the view
+                // responds immediately.
+                let look = if dragging {
+                    let dx = (to[0] - at[0]) / unit;
+                    let dy = (to[1] - at[1]) / unit;
+                    Some((dx, dy))
+                } else if moved > slop {
+                    let dx = (to[0] - origin[0]) / unit;
+                    let dy = (to[1] - origin[1]) / unit;
+                    if let Some(Finger::Interact { dragging, .. }) =
+                        self.touch.fingers.get_mut(&id)
+                    {
+                        *dragging = true;
+                    }
+                    Some((dx, dy))
+                } else {
+                    None
+                };
+                if let Some(Finger::Interact { at, .. }) = self.touch.fingers.get_mut(&id) {
+                    *at = to;
                 }
+                if let Some((dx, dy)) = look
+                    && self.touch_in_game()
+                    && self.captured
+                {
+                    let factor = self.gui.options.touch_factor();
+                    self.camera.look(f64::from(dx) * factor, f64::from(dy) * factor);
+                }
+                return;
+            }
+            if moved > slop {
+                // A pending tap dragged before the dwell is a look gesture,
+                // not a tap/mining order.
                 self.touch.interact = None;
                 self.touch_target = None;
                 self.touch.fingers.insert(id, Finger::Look { last: to });
-            } else if let Some(Finger::Interact { at, .. }) =
-                self.touch.fingers.get_mut(&id)
-            {
+                return;
+            }
+            if let Some(Finger::Interact { at, .. }) = self.touch.fingers.get_mut(&id) {
                 *at = to;
             }
             return;
@@ -644,14 +869,27 @@ impl App {
             Some(Finger::Stick { .. }) => self.set_stick(0., 0.),
             Some(Finger::Button { button, .. }) => self.touch_release(button, event_loop),
             Some(Finger::Interact {
-                target, holding, ..
+                target,
+                action,
+                holding,
+                ..
             }) => {
                 // `left_released` re-reads the touch target while aborting a
                 // dig, so clear it only after the release path has run.
                 if holding {
                     self.left_released();
-                } else if let Some(valid) = self.touch_valid_target(target) {
-                    self.touch_use_target(valid);
+                } else {
+                    match action {
+                        InteractAction::Block => {
+                            if let Some(valid) =
+                                target.and_then(|target| self.touch_valid_target(target))
+                            {
+                                self.touch_use_target(valid);
+                            }
+                        }
+                        InteractAction::AirUse => self.touch_use_air(),
+                        InteractAction::Attack => {}
+                    }
                 }
                 self.touch.interact = None;
                 self.touch_target = None;

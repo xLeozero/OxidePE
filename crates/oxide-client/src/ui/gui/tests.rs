@@ -2290,3 +2290,55 @@ fn touch_layout_editor_moves_its_controls() {
         .unwrap();
     assert!(snap.label.starts_with("Snap: "));
 }
+
+#[test]
+fn touch_walk_zone_view_and_option_rows() {
+    let mut gui = Gui::new(true);
+    gui.screen = Screen::TouchLayout;
+    gui.layout_view = super::LayoutView::Zone;
+    let size = (320, 240);
+    let (w, h) = (320., 240.);
+    // Zone view shows no movable buttons, and its view tab is labelled.
+    assert!(!super::layout::editor_visible(
+        crate::settings::TouchMode::Crosshair,
+        super::LayoutView::Zone,
+        0
+    ));
+    let view = buttons(&gui, w, h)
+        .into_iter()
+        .find(|b| b.action == Action::TouchLayoutView(super::LayoutView::Zone))
+        .expect("Walk Zone tab");
+    assert_eq!(view.label, "[Walk Zone]");
+    // Defaults: bottom-left 40% x 50%.
+    assert_eq!(
+        super::layout::walk_zone_rect((w, h), &gui.options),
+        [0., 120., 128., 120.]
+    );
+    let (right, _) = super::layout::zone_handles([0., 120., 128., 120.]);
+    let grab = [right[0] + right[2] / 2., right[1] + right[3] / 2.];
+    assert_eq!(gui.click(grab, size), None);
+    assert_eq!(gui.layout_zone_drag, Some(super::ZoneEdge::Width));
+    gui.drag([200., 200.], size);
+    assert_eq!(gui.options.touch_walk_width, 50, "width clamps to 50%");
+    gui.release();
+    assert!(gui.layout_zone_drag.is_none());
+    // Drag the top edge down to 25% from the top => 75% height.
+    let zone = super::layout::walk_zone_rect((w, h), &gui.options);
+    let (_, top) = super::layout::zone_handles(zone);
+    let grab = [top[0] + top[2] / 2., top[1] + top[3] / 2.];
+    assert_eq!(gui.click(grab, size), None);
+    assert_eq!(gui.layout_zone_drag, Some(super::ZoneEdge::Height));
+    gui.drag([grab[0], 60.], size);
+    assert_eq!(gui.options.touch_walk_height, 75);
+    gui.release();
+    // The Touch page exposes both sliders as ordinary setting rows.
+    gui.screen = Screen::Options;
+    gui.options_tab = super::TOUCH_TAB;
+    let rows = buttons(&gui, 320., 360.);
+    assert!(rows.iter().any(|b| b.action == Action::Change(crate::settings::Setting::TouchWalkWidth)));
+    assert!(rows.iter().any(|b| b.action == Action::Change(crate::settings::Setting::TouchWalkHeight)));
+    // Reset restores the conservative defaults.
+    gui.options.reset_touch_layout();
+    assert_eq!(gui.options.touch_walk_width, 40);
+    assert_eq!(gui.options.touch_walk_height, 50);
+}

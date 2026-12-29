@@ -976,6 +976,52 @@ impl Gui {
 
     fn draw_touch_layout(&self, b: &mut Builder<'_>, w: f32, h: f32) {
         b.center("Change Layout", w / 2., 14., [1.; 3]);
+        if self.layout_view == LayoutView::Zone {
+            b.center(
+                "Drag the right/top grip to resize the bottom-left walk area",
+                w / 2.,
+                26.,
+                [0.75; 3],
+            );
+            let [x, y, width, height] = layout::walk_zone_rect((w, h), &self.options);
+            b.alpha([x, y, width, height], [0.15, 0.35, 0.55], 0.38);
+            for edge in [
+                [x, y, width, 1.],
+                [x, y + height - 1., width, 1.],
+                [x, y, 1., height],
+                [x + width - 1., y, 1., height],
+            ] {
+                b.alpha(edge, [1.; 3], 0.55);
+            }
+            let (right, top) = layout::zone_handles([x, y, width, height]);
+            for (rect, edge) in [
+                (right, crate::ui::gui::ZoneEdge::Width),
+                (top, crate::ui::gui::ZoneEdge::Height),
+            ] {
+                let lit = self.layout_zone_drag == Some(edge);
+                b.alpha(
+                    rect,
+                    if lit { [0.75, 0.45, 0.2] } else { [0.4; 3] },
+                    if lit { 0.9 } else { 0.6 },
+                );
+            }
+            b.center(
+                "Walk Zone",
+                x + width / 2.,
+                y + height / 2. - 8.,
+                [1.; 3],
+            );
+            b.center(
+                &format!(
+                    "{}% wide x {}% high",
+                    self.options.touch_walk_width, self.options.touch_walk_height
+                ),
+                x + width / 2.,
+                y + height / 2. + 4.,
+                [0.85; 3],
+            );
+            return;
+        }
         b.center(
             "Tap selects, drag moves; view tabs switch sets",
             w / 2.,

@@ -182,8 +182,16 @@ impl App {
         } else {
             0.
         };
-        self.hud.hide_crosshair =
-            touch_playing && self.gui.options.touch_mode == settings::TouchMode::Tap;
+        let aim_with_centre = self
+            .remote
+            .as_ref()
+            .map_or(&self.offline_inventory, |session| &session.inventory)
+            .held()
+            .filter(|stack| stack.count > 0)
+            .is_some_and(|stack| crate::placement::uses_camera_ray(stack.id));
+        self.hud.hide_crosshair = touch_playing
+            && self.gui.options.touch_mode == settings::TouchMode::Tap
+            && !aim_with_centre;
         self.hud.third_person = self.perspective != camera::Perspective::FirstPerson;
         self.hud.fancy = self.gui.options.fancy;
         self.hud.flight_speed = (self.flight.active && self.gui.screen == gui::Screen::Game)

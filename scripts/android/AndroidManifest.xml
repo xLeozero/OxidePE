@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.oxide.client"
-    android:versionCode="9"
-    android:versionName="0.2.9">
+    android:versionCode="10"
+    android:versionName="0.2.10">
 
     <!-- Android 4.4 (API 19). wgpu's GLES backend needs OpenGL ES 3.0. -->
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="33" />

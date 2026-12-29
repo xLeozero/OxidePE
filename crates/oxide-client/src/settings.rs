@@ -135,6 +135,8 @@ pub enum Setting {
     TouchShift,
     AutoJump,
     TouchMode,
+    TouchWalkWidth,
+    TouchWalkHeight,
     TouchHotbarLift,
     TouchHotbarSize,
     DebugPerformance,
@@ -414,6 +416,23 @@ pub fn valid_username(name: &str) -> bool {
 
 /// Number of touch-layout controls: the original eight plus Drop, Shift and Close.
 pub const TOUCH_CONTROLS: usize = 11;
+/// The walk stick starts only inside this bottom-left zone, as a percentage
+/// of the window's width and height. Defaults leave the upper-left and the
+/// whole right side free for tapping/looking on a phone held in landscape.
+pub const TOUCH_WALK_WIDTH_MIN: u8 = 20;
+pub const TOUCH_WALK_WIDTH_MAX: u8 = 50;
+pub const TOUCH_WALK_HEIGHT_MIN: u8 = 35;
+pub const TOUCH_WALK_HEIGHT_MAX: u8 = 100;
+pub const TOUCH_WALK_WIDTH_DEFAULT: u8 = 40;
+pub const TOUCH_WALK_HEIGHT_DEFAULT: u8 = 50;
+/// Bottom-left rectangle for the walk stick activation zone.
+pub fn touch_walk_rect(width: f32, height: f32, width_pct: u8, height_pct: u8) -> [f32; 4] {
+    let w = f32::from(width_pct.clamp(TOUCH_WALK_WIDTH_MIN, TOUCH_WALK_WIDTH_MAX));
+    let h = f32::from(height_pct.clamp(TOUCH_WALK_HEIGHT_MIN, TOUCH_WALK_HEIGHT_MAX));
+    let zone_w = width * w / 100.;
+    let zone_h = height * h / 100.;
+    [0., height - zone_h, zone_w, zone_h]
+}
 
 /// Optional snap grid for the touch-layout editor (GUI pixels).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -601,6 +620,9 @@ pub struct Settings {
     pub auto_jump: bool,
     /// Crosshair (classic buttons) or Tap to Interact (Bedrock-style touch).
     pub touch_mode: TouchMode,
+    /// Bottom-left walk-stick activation zone, in percent of window width/height.
+    pub touch_walk_width: u8,
+    pub touch_walk_height: u8,
     /// Touch hotbar spacing from the bottom edge, in CSS pixels (0/24/48/72).
     pub touch_hotbar_lift: u8,
     /// Scale of the touch hotbar hit band, in percent (75/100/125/150).
@@ -810,6 +832,8 @@ impl Default for Settings {
             touch_shift: ShiftMode::Hold,
             auto_jump: true,
             touch_mode: TouchMode::Crosshair,
+            touch_walk_width: TOUCH_WALK_WIDTH_DEFAULT,
+            touch_walk_height: TOUCH_WALK_HEIGHT_DEFAULT,
             touch_hotbar_lift: 24,
             touch_hotbar_size: 100,
             debug_performance: false,
@@ -904,6 +928,14 @@ impl Settings {
             Setting::Sound => Some(f32::from(self.sound) / 100.),
             Setting::Sensitivity => Some(self.sensitivity),
             Setting::TouchSensitivity => Some(self.touch_sensitivity),
+            Setting::TouchWalkWidth => Some(
+                f32::from(self.touch_walk_width.saturating_sub(TOUCH_WALK_WIDTH_MIN))
+                    / f32::from(TOUCH_WALK_WIDTH_MAX - TOUCH_WALK_WIDTH_MIN),
+            ),
+            Setting::TouchWalkHeight => Some(
+                f32::from(self.touch_walk_height.saturating_sub(TOUCH_WALK_HEIGHT_MIN))
+                    / f32::from(TOUCH_WALK_HEIGHT_MAX - TOUCH_WALK_HEIGHT_MIN),
+            ),
             Setting::ChatScale => Some(f32::from(self.chat_scale) / 100. - 0.5),
             Setting::ChatOpacity => Some(f32::from(self.chat_opacity) / 100.),
             Setting::ChatFocusedHeight => Some(f32::from(self.chat_focused_height - 20) / 160.),
@@ -930,6 +962,18 @@ impl Settings {
             Setting::Sound => self.sound = (value * 100.).round() as u8,
             Setting::Sensitivity => self.sensitivity = value,
             Setting::TouchSensitivity => self.touch_sensitivity = value,
+            Setting::TouchWalkWidth => {
+                self.touch_walk_width = (u16::from(TOUCH_WALK_WIDTH_MIN)
+                    + (value * f32::from(TOUCH_WALK_WIDTH_MAX - TOUCH_WALK_WIDTH_MIN)).round() as u16)
+                    .clamp(TOUCH_WALK_WIDTH_MIN.into(), TOUCH_WALK_WIDTH_MAX.into())
+                    as u8;
+            }
+            Setting::TouchWalkHeight => {
+                self.touch_walk_height = (u16::from(TOUCH_WALK_HEIGHT_MIN)
+                    + (value * f32::from(TOUCH_WALK_HEIGHT_MAX - TOUCH_WALK_HEIGHT_MIN)).round() as u16)
+                    .clamp(TOUCH_WALK_HEIGHT_MIN.into(), TOUCH_WALK_HEIGHT_MAX.into())
+                    as u8;
+            }
             Setting::ChatScale => self.chat_scale = 50 + (value * 100.).round() as u8,
             Setting::ChatOpacity => self.chat_opacity = (value * 100.).round() as u8,
             Setting::ChatFocusedHeight => {
@@ -975,6 +1019,10 @@ impl Settings {
         let base = self.touch_sensitivity * 0.6 + 0.2;
         f64::from(base * base * base * 8.)
     }
+    /// The bottom-left walk-stick activation zone in window pixels.
+    pub fn walk_zone(&self, width: f32, height: f32) -> [f32; 4] {
+        touch_walk_rect(width, height, self.touch_walk_width, self.touch_walk_height)
+    }
     /// One offset per touch control, padded or trimmed to the eight the layout has.
     pub fn touch_offsets(&self) -> [[f32; 2]; TOUCH_CONTROLS] {
         let mut offsets = [[0.; 2]; TOUCH_CONTROLS];
@@ -987,6 +1035,8 @@ impl Settings {
     }
     pub fn reset_touch_layout(&mut self) {
         self.touch_layout = vec![[0.; 2]; TOUCH_CONTROLS];
+        self.touch_walk_width = TOUCH_WALK_WIDTH_DEFAULT;
+        self.touch_walk_height = TOUCH_WALK_HEIGHT_DEFAULT;
     }
     pub fn label(&self, setting: Setting) -> String {
         use Setting::*;
@@ -1106,6 +1156,8 @@ impl Settings {
             TouchShift => format!("Touch Shift: {}", self.touch_shift.label()),
             AutoJump => format!("Auto Jump: {}", on(self.auto_jump)),
             TouchMode => format!("Touch Mode: {}", self.touch_mode.label()),
+            TouchWalkWidth => format!("Walk Zone Width: {}%", self.touch_walk_width),
+            TouchWalkHeight => format!("Walk Zone Height: {}%", self.touch_walk_height),
             TouchHotbarLift => {
                 if self.touch_hotbar_lift == 0 {
                     "Hotbar Lift: Off".into()
@@ -1277,7 +1329,7 @@ impl Settings {
                 }
             }
             InvertMouse => self.invert_mouse = !self.invert_mouse,
-            Sensitivity | TouchSensitivity => {}
+            Sensitivity | TouchSensitivity | TouchWalkWidth | TouchWalkHeight => {}
             Difficulty => self.difficulty = (self.difficulty + 1) % 4,
             Graphics => self.fancy = !self.fancy,
             RenderDistance => self.render_distance = (self.render_distance + 1) % 4,
@@ -1602,6 +1654,12 @@ impl Settings {
         if let Some(v) = values.get("touch_mode") {
             s.touch_mode = TouchMode::from_key(v);
         }
+        if let Some(v) = values.get("touch_walk_width").and_then(|v| v.parse::<u8>().ok()) {
+            s.touch_walk_width = v.clamp(TOUCH_WALK_WIDTH_MIN, TOUCH_WALK_WIDTH_MAX);
+        }
+        if let Some(v) = values.get("touch_walk_height").and_then(|v| v.parse::<u8>().ok()) {
+            s.touch_walk_height = v.clamp(TOUCH_WALK_HEIGHT_MIN, TOUCH_WALK_HEIGHT_MAX);
+        }
         if let Some(v) = values.get("touch_hotbar_lift").and_then(|v| v.parse::<u8>().ok()) {
             if matches!(v, 0 | 24 | 48 | 72) {
                 s.touch_hotbar_lift = v;
@@ -1839,6 +1897,8 @@ impl Settings {
         values.insert("touch_shift".into(), self.touch_shift.key().into());
         values.insert("auto_jump".into(), self.auto_jump.to_string());
         values.insert("touch_mode".into(), self.touch_mode.key().into());
+        values.insert("touch_walk_width".into(), self.touch_walk_width.to_string());
+        values.insert("touch_walk_height".into(), self.touch_walk_height.to_string());
         values.insert("touch_hotbar_lift".into(), self.touch_hotbar_lift.to_string());
         values.insert("touch_hotbar_size".into(), self.touch_hotbar_size.to_string());
         values.insert("pet".into(), self.pet.key().into());

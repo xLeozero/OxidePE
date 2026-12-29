@@ -405,6 +405,7 @@ impl App {
                 self.gui.layout_drag = None;
                 self.gui.layout_press = None;
                 self.gui.layout_selected = 0;
+                self.gui.layout_zone_drag = None;
                 self.gui.layout_view = gui::LayoutView::Gameplay;
                 self.gui.screen = Screen::TouchLayout;
                 self.capture(false);
@@ -415,18 +416,21 @@ impl App {
                     self.gui.layout_drag = None;
                     self.gui.layout_press = None;
                     self.gui.layout_selected = 0;
+                    self.gui.layout_zone_drag = None;
                 }
             }
             Action::TouchLayoutDone => {
                 self.gui.layout_drag = None;
                 self.gui.layout_press = None;
                 self.gui.layout_selected = 0;
+                self.gui.layout_zone_drag = None;
                 self.gui.screen = Screen::Options;
                 self.gui.options_tab = gui::TOUCH_TAB;
             }
             Action::TouchLayoutReset => {
                 self.gui.layout_drag = None;
                 self.gui.layout_press = None;
+                self.gui.layout_zone_drag = None;
                 self.gui.options.reset_touch_layout();
             }
             Action::TouchLayoutSnap => {

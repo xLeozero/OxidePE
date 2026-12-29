@@ -423,27 +423,37 @@ impl Gui {
         // The press only becomes a drag after the dead zone so a tap can toggle
         // the control's membership in a multi-selection without nudging it.
         if self.screen == Screen::TouchLayout {
-            let offsets = self.options.touch_offsets();
-            let rects = layout::editor_rects((w, h), &offsets);
-            if let Some(index) = rects
-                .iter()
-                .enumerate()
-                .position(|(index, rect)| {
-                    layout::editor_visible(self.options.touch_mode, self.layout_view, index)
-                        && inside(p, *rect)
-                })
-            {
-                self.layout_press = Some(crate::ui::gui::LayoutPress {
-                    index,
-                    start: p,
-                    moved: false,
-                    offsets,
-                });
-                self.layout_drag = None;
-                return None;
-            }
             self.layout_press = None;
             self.layout_drag = None;
+            if self.layout_view == LayoutView::Zone {
+                self.layout_zone_drag = None;
+                if let Some(edge) = layout::zone_handle_at((w, h), &self.options, p) {
+                    self.layout_zone_drag = Some(edge);
+                    return None;
+                }
+            } else {
+                let offsets = self.options.touch_offsets();
+                let rects = layout::editor_rects((w, h), &offsets);
+                if let Some(index) = rects
+                    .iter()
+                    .enumerate()
+                    .position(|(index, rect)| {
+                        layout::editor_visible(
+                            self.options.touch_mode,
+                            self.layout_view,
+                            index,
+                        ) && inside(p, *rect)
+                    })
+                {
+                    self.layout_press = Some(crate::ui::gui::LayoutPress {
+                        index,
+                        start: p,
+                        moved: false,
+                        offsets,
+                    });
+                    return None;
+                }
+            }
         }
         let found = buttons(self, w, h).into_iter().find_map(|button| {
             let mouse = if matches!(
@@ -493,6 +503,31 @@ impl Gui {
         let (scale, (w, h)) = gui_size(size);
         let p = cursor.map(|v| v / scale);
         if self.screen == Screen::TouchLayout {
+            if self.layout_view == LayoutView::Zone {
+                let Some(edge) = self.layout_zone_drag else {
+                    return;
+                };
+                if w <= 0. || h <= 0. {
+                    return;
+                }
+                match edge {
+                    crate::ui::gui::ZoneEdge::Width => {
+                        let pct = ((p[0] / w) * 100.).round() as i32;
+                        self.options.touch_walk_width = pct.clamp(
+                            i32::from(crate::settings::TOUCH_WALK_WIDTH_MIN),
+                            i32::from(crate::settings::TOUCH_WALK_WIDTH_MAX),
+                        ) as u8;
+                    }
+                    crate::ui::gui::ZoneEdge::Height => {
+                        let pct = ((1. - p[1] / h) * 100.).round() as i32;
+                        self.options.touch_walk_height = pct.clamp(
+                            i32::from(crate::settings::TOUCH_WALK_HEIGHT_MIN),
+                            i32::from(crate::settings::TOUCH_WALK_HEIGHT_MAX),
+                        ) as u8;
+                    }
+                }
+                return;
+            }
             let Some(mut press) = self.layout_press else {
                 return;
             };
@@ -587,6 +622,7 @@ impl Gui {
         }
         self.layout_press = None;
         self.layout_drag = None;
+        self.layout_zone_drag = None;
     }
     /// The pack list's shape inside Options' panel (see `draw_pack_list_in_panel`).
     pub(crate) fn pack_layout(&self, w: f32, h: f32) -> crate::menus::Layout {

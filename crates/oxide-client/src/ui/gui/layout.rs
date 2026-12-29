@@ -484,12 +484,57 @@ pub(super) fn editor_visible(
     index: usize,
 ) -> bool {
     use crate::ui::gui::LayoutView;
+    if view == LayoutView::Zone {
+        return false;
+    }
     if mode == crate::settings::TouchMode::Tap && matches!(index, 2 | 3) {
         return false;
     }
     match view {
         LayoutView::Gameplay => index != 9 && index != 10,
         LayoutView::Inventory => index == 9 || index == 10,
+        LayoutView::Zone => false,
+    }
+}
+
+/// The bottom-left walk-stick activation rectangle in the layout editor's
+/// GUI pixels; the same percentages the game uses on the real window.
+pub(super) fn walk_zone_rect(
+    (width, height): (f32, f32),
+    options: &crate::settings::Settings,
+) -> [f32; 4] {
+    crate::settings::touch_walk_rect(
+        width,
+        height,
+        options.touch_walk_width,
+        options.touch_walk_height,
+    )
+}
+
+/// The two resize grips drawn on the walk zone: a vertical grip on the right
+/// edge (width) and a horizontal grip on the top edge (height), in GUI pixels.
+pub(super) fn zone_handles([x, y, width, height]: [f32; 4]) -> ([f32; 4], [f32; 4]) {
+    let right = [x + width - 11., y + height / 2. - 24., 22., 48.];
+    let top = [x + width / 2. - 24., (y - 11.).max(18.), 48., 22.];
+    (right, top)
+}
+
+/// Which walk-zone grip is under a pointer, with a thumb-sized hit margin.
+pub(super) fn zone_handle_at(
+    (w, h): (f32, f32),
+    options: &crate::settings::Settings,
+    p: [f32; 2],
+) -> Option<crate::ui::gui::ZoneEdge> {
+    let (right, top) = zone_handles(walk_zone_rect((w, h), options));
+    let near = |[x, y, rw, rh]: [f32; 4]| {
+        inside(p, [x - 10., y - 10., rw + 20., rh + 20.])
+    };
+    if near(right) {
+        Some(crate::ui::gui::ZoneEdge::Width)
+    } else if near(top) {
+        Some(crate::ui::gui::ZoneEdge::Height)
+    } else {
+        None
     }
 }
 
@@ -640,6 +685,8 @@ fn options_rows(gui: &Gui) -> Vec<(String, Action)> {
                 add_setting(&mut rows, gui, Setting::AutoJump);
                 add_setting(&mut rows, gui, Setting::TouchHotbarLift);
                 add_setting(&mut rows, gui, Setting::TouchHotbarSize);
+                add_setting(&mut rows, gui, Setting::TouchWalkWidth);
+                add_setting(&mut rows, gui, Setting::TouchWalkHeight);
                 rows.push(("Change Layout...".into(), Action::TouchLayout));
             }
             SOUNDS_TAB => {
@@ -810,9 +857,9 @@ fn options_panel_buttons(gui: &Gui, add: &mut Add<'_>, w: f32, h: f32) {
 }
 
 fn touch_layout_buttons(gui: &Gui, add: &mut Add<'_>, w: f32, h: f32) {
-    // View switcher just above the footer: gameplay controls and container
-    // controls (Close + Shift) are alternative screens, not one pile.
-    let [left, right] = [w / 2. - 106., w / 2. + 6.];
+    // View switcher just above the footer: gameplay controls, container
+    // controls (Close + Shift), and the bottom-left walk activation zone are
+    // alternative screens, not one pile.
     let view = |active: bool, name: &str| {
         if active {
             format!("[{name}]")
@@ -820,18 +867,23 @@ fn touch_layout_buttons(gui: &Gui, add: &mut Add<'_>, w: f32, h: f32) {
             name.to_owned()
         }
     };
-    add(
-        [left, h - 47., 100., 18.],
-        &view(gui.layout_view == LayoutView::Gameplay, "Gameplay"),
-        true,
-        Action::TouchLayoutView(LayoutView::Gameplay),
-    );
-    add(
-        [right, h - 47., 100., 18.],
-        &view(gui.layout_view == LayoutView::Inventory, "Inventory"),
-        true,
-        Action::TouchLayoutView(LayoutView::Inventory),
-    );
+    let (tab_w, gap) = (92., 4.);
+    let left = w / 2. - (3. * tab_w + 2. * gap) / 2.;
+    for (index, (view_id, label)) in [
+        (LayoutView::Gameplay, "Gameplay"),
+        (LayoutView::Inventory, "Inventory"),
+        (LayoutView::Zone, "Walk Zone"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        add(
+            [left + index as f32 * (tab_w + gap), h - 47., tab_w, 18.],
+            &view(gui.layout_view == view_id, label),
+            true,
+            Action::TouchLayoutView(view_id),
+        );
+    }
     // Below the controls, clear of Jump, Mine and the stick.
     let width = 96.;
     let gap = 6.;

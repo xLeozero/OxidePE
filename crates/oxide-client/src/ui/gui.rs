@@ -254,12 +254,20 @@ pub struct SignEdit {
     pub line: usize,
 }
 /// Which touch-control page the layout editor is showing. Gameplay has the
-/// in-world controls, Inventory has the container-only Close and Shift buttons.
+/// in-world controls, Inventory has the container-only Close and Shift buttons,
+/// and Walk Zone resizes the bottom-left stick activation area.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LayoutView {
     #[default]
     Gameplay,
     Inventory,
+    Zone,
+}
+/// The edge handle being dragged in the layout editor's Walk Zone view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ZoneEdge {
+    Width,
+    Height,
 }
 /// A layout-editor press held until it either taps (selects) or moves (drags).
 #[derive(Clone, Copy)]
@@ -334,6 +342,8 @@ pub struct Gui {
     pub layout_press: Option<LayoutPress>,
     /// Bitmask of controls selected for a group move in the layout editor.
     pub layout_selected: u16,
+    /// Which Walk Zone edge handle is being dragged, if any.
+    pub layout_zone_drag: Option<ZoneEdge>,
     /// The layout editor page currently shown.
     pub layout_view: LayoutView,
     /// Screen the username editor returns to (Options' Multiplayer tab or the server list).
@@ -444,6 +454,7 @@ impl Gui {
         self.layout_drag = None;
         self.layout_press = None;
         self.layout_selected = 0;
+        self.layout_zone_drag = None;
     }
     /// Opens one of Options' left-hand categories.
     pub fn options_category(&mut self, tab: usize) {
@@ -480,6 +491,7 @@ impl Gui {
         self.layout_drag = None;
         self.layout_press = None;
         self.layout_selected = 0;
+        self.layout_zone_drag = None;
     }
     pub fn edit_logo_text(&mut self) {
         self.screen = Screen::LogoText;
@@ -584,6 +596,7 @@ impl Gui {
             layout_press: None,
             layout_selected: 0,
             layout_view: LayoutView::Gameplay,
+            layout_zone_drag: None,
             username_return: Screen::Options,
             minimap_parent: Screen::Main,
             minimap_access: None,

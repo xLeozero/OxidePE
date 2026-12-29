@@ -74,6 +74,8 @@ struct Layout {
     buttons: Vec<(Button, [f32; 4])>,
     /// GuiIngame's hotbar.
     hotbar: [f32; 4],
+    hotbar_lift: f32,
+    hotbar_scale: f32,
     stick_home: [f32; 2],
 }
 
@@ -83,12 +85,21 @@ const STICK_RADIUS: f32 = 48.;
 const SPLIT_HOLD: Duration = Duration::from_millis(450);
 
 impl Layout {
-    fn new(size: (u32, u32), unit: f32, container: bool, offsets: &[[f32; 2]]) -> Self {
+    fn new(
+        size: (u32, u32),
+        unit: f32,
+        container: bool,
+        offsets: &[[f32; 2]],
+        hotbar_lift: f32,
+        hotbar_scale: f32,
+    ) -> Self {
         let (width, height) = (size.0 as f32, size.1 as f32);
         let (scale, (gui_width, gui_height)) = hud::gui_size(size);
+        // Keep the lift inside the screen even on a very short window.
+        let hotbar_lift = hotbar_lift.clamp(0., height * 0.2);
         let hotbar = [
             ((gui_width / 2.).floor() - 91.) * scale,
-            (gui_height - 22.) * scale,
+            (gui_height - 22.) * scale - hotbar_lift,
             182. * scale,
             22. * scale,
         ];
@@ -173,6 +184,8 @@ impl Layout {
             width,
             buttons,
             hotbar,
+            hotbar_lift,
+            hotbar_scale,
             stick_home,
         }
     }
@@ -190,9 +203,11 @@ impl Layout {
     /// the icon art itself stays where the HUD draws it.
     fn hotbar_hit(&self) -> [f32; 4] {
         let [x, y, w, h] = self.hotbar;
-        let side = 10. * self.unit;
-        let above = 30. * self.unit;
-        [x - side, y - above, w + 2. * side, h + above + 8. * self.unit]
+        let side = 10. * self.unit * self.hotbar_scale;
+        let above = 30. * self.unit * self.hotbar_scale;
+        // When lifted clear of the gesture bar, do not reach back down to it.
+        let below = if self.hotbar_lift > 0. { 0. } else { 8. * self.unit };
+        [x - side, y - above, w + 2. * side, h + above + below]
     }
 }
 
@@ -225,11 +240,14 @@ impl App {
         // Containers and the recipe viewer both own the right-hand side, so
         // only the Close control is left over them.
         let container = self.item_browser_active();
+        let unit = self.canvas_pixels_per_css();
         Layout::new(
             (size.width, size.height),
-            self.canvas_pixels_per_css(),
+            unit,
             container,
             &self.gui.options.touch_offsets(),
+            f32::from(self.gui.options.touch_hotbar_lift) * unit,
+            f32::from(self.gui.options.touch_hotbar_size) / 100.,
         )
     }
 

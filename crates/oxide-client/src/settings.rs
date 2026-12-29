@@ -134,6 +134,8 @@ pub enum Setting {
     F3Overlay,
     TouchShift,
     AutoJump,
+    TouchHotbarLift,
+    TouchHotbarSize,
     DebugPerformance,
     DisableOsmCosmetics,
     MenuLogo,
@@ -559,6 +561,10 @@ pub struct Settings {
     /// Only acts while a touch controls the movement, so desktop mouse/keyboard
     /// movement is unchanged.
     pub auto_jump: bool,
+    /// Touch hotbar spacing from the bottom edge, in CSS pixels (0/24/48/72).
+    pub touch_hotbar_lift: u8,
+    /// Scale of the touch hotbar hit band, in percent (75/100/125/150).
+    pub touch_hotbar_size: u8,
     pub minimap: bool,
     pub map_zoom: u8,
     pub map_corner: u8,
@@ -763,6 +769,8 @@ impl Default for Settings {
             f3_overlay: F3Mode::Off,
             touch_shift: ShiftMode::Hold,
             auto_jump: true,
+            touch_hotbar_lift: 24,
+            touch_hotbar_size: 100,
             debug_performance: false,
             disable_osm_cosmetics: false,
             menu_logo: MenuLogo::Original,
@@ -1056,6 +1064,14 @@ impl Settings {
             F3Overlay => format!("F3 Overlay: {}", self.f3_overlay.label()),
             TouchShift => format!("Touch Shift: {}", self.touch_shift.label()),
             AutoJump => format!("Auto Jump: {}", on(self.auto_jump)),
+            TouchHotbarLift => {
+                if self.touch_hotbar_lift == 0 {
+                    "Hotbar Lift: Off".into()
+                } else {
+                    format!("Hotbar Lift: {} px", self.touch_hotbar_lift)
+                }
+            }
+            TouchHotbarSize => format!("Hotbar Touch Size: {}%", self.touch_hotbar_size),
             Pet => format!("Pet: {}", self.pet.label()),
             PetAge => format!(
                 "Pet Age: {}",
@@ -1282,6 +1298,22 @@ impl Settings {
             F3Overlay => self.f3_overlay = self.f3_overlay.next(),
             TouchShift => self.touch_shift = self.touch_shift.next(),
             AutoJump => self.auto_jump = !self.auto_jump,
+            TouchHotbarLift => {
+                self.touch_hotbar_lift = match self.touch_hotbar_lift {
+                    0 => 24,
+                    24 => 48,
+                    48 => 72,
+                    _ => 0,
+                }
+            }
+            TouchHotbarSize => {
+                self.touch_hotbar_size = match self.touch_hotbar_size {
+                    75 => 100,
+                    100 => 125,
+                    125 => 150,
+                    _ => 75,
+                }
+            }
             Pet => self.pet = self.pet.next(),
             PetAge => self.pet_kitten = !self.pet_kitten,
             DebugPerformance => self.debug_performance = !self.debug_performance,
@@ -1524,6 +1556,16 @@ impl Settings {
             s.touch_shift = ShiftMode::from_key(v);
         }
         boolean!(auto_jump, "auto_jump");
+        if let Some(v) = values.get("touch_hotbar_lift").and_then(|v| v.parse::<u8>().ok()) {
+            if matches!(v, 0 | 24 | 48 | 72) {
+                s.touch_hotbar_lift = v;
+            }
+        }
+        if let Some(v) = values.get("touch_hotbar_size").and_then(|v| v.parse::<u8>().ok()) {
+            if matches!(v, 75 | 100 | 125 | 150) {
+                s.touch_hotbar_size = v;
+            }
+        }
         boolean!(pet_kitten, "pet_kitten");
         if let Some(v) = values.get("pet") {
             s.pet = crate::pet::Pet::from_key(v);
@@ -1750,6 +1792,8 @@ impl Settings {
         values.insert("f3_overlay".into(), self.f3_overlay.key().into());
         values.insert("touch_shift".into(), self.touch_shift.key().into());
         values.insert("auto_jump".into(), self.auto_jump.to_string());
+        values.insert("touch_hotbar_lift".into(), self.touch_hotbar_lift.to_string());
+        values.insert("touch_hotbar_size".into(), self.touch_hotbar_size.to_string());
         values.insert("pet".into(), self.pet.key().into());
         values.insert("pet_kitten".into(), self.pet_kitten.to_string());
         values.insert(

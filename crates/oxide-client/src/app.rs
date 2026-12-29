@@ -341,6 +341,16 @@ impl App {
         Ok(())
     }
 
+    /// Physical pixels per CSS pixel for the window; desktop builds have no
+    /// touch module, so they carry this simple fallback here.
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    pub(super) fn canvas_pixels_per_css(&self) -> f32 {
+        self.window
+            .as_ref()
+            .map(|w| w.scale_factor() as f32)
+            .unwrap_or(1.0)
+    }
+
     /// Whether a touch finger has been seen since the mouse was last used.
     /// False on desktop builds that compile no touch input.
     pub(super) fn touch_active(&self) -> bool {

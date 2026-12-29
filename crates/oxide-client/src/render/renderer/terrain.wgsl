@@ -454,6 +454,22 @@ fn surface_color(in: VertexOut) -> vec4<f32> {
         if color.a<0.1 {discard;}
         return vec4(color.rgb*in.tint_hurt.xyz,color.a);
     } else if m == 48 {
+        // Mode 48 carries two things that can never be confused by tile value:
+        // UI layers (achievement frame, stats slots) name a small layer index
+        // 19/20 in tile, while entity glow (RenderSpider's spider_eyes layer)
+        // packs a skin rectangle exactly as mode 3 does and is always far past
+        // 255. Sampling the eye skin as a UI layer returned the wrong texture
+        // (the Adreno 305 clamps out-of-range layers to the title logo), which
+        // made spider heads show title art and look see-through at night.
+        if in.tile > 255u {
+            let glow=sample_skin(in.tile,in.uv_sd.xy);
+            if glow.a<0.1 {discard;}
+            // RenderSpider: bind spider_eyes.png, glBlendFunc(SRC_ALPHA,
+            // ONE_MINUS_SRC_ALPHA), glColor4f(1,1,1,(1-brightness)*0.5).
+            // The RGB is the eye texture; the vertex tint (f1) is its opacity,
+            // so bright daylight hides the overlay and darkness lets it glow.
+            return vec4(glow.rgb,glow.a*in.tint_hurt.x);
+        }
         // A UI layer named in the tile field, for the achievement frame and
         // stats slots whose mode numbers would land past the array's end:
         // the Adreno 305 answers an out-of-range layer with the last one,

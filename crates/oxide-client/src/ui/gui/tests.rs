@@ -1148,6 +1148,38 @@ fn auto_jump_setting_is_in_touch_options() {
     assert_eq!(gui.options.label(Setting::AutoJump), "Auto Jump: OFF");
 }
 #[test]
+fn touch_hotbar_spacing_options_work() {
+    use crate::settings::Setting;
+    let mut gui = Gui::new(true);
+    gui.open_options();
+    gui.options_category(TOUCH_TAB);
+    let buttons = buttons(&gui, 320., 240.);
+    let lift = buttons
+        .iter()
+        .find(|b| b.action == Action::Change(Setting::TouchHotbarLift))
+        .expect("Touch tab has the hotbar lift option");
+    assert_eq!(lift.label, "Hotbar Lift: 24 px");
+    let size = buttons
+        .iter()
+        .find(|b| b.action == Action::Change(Setting::TouchHotbarSize))
+        .expect("Touch tab has the hotbar touch size option");
+    assert_eq!(size.label, "Hotbar Touch Size: 100%");
+    assert_eq!(
+        gui.click([lift.rect[0] + 4., lift.rect[1] + 4.], (320, 240)),
+        Some(Action::Change(Setting::TouchHotbarLift))
+    );
+    gui.options.change(Setting::TouchHotbarLift);
+    assert_eq!(gui.options.touch_hotbar_lift, 48);
+    assert_eq!(gui.options.label(Setting::TouchHotbarLift), "Hotbar Lift: 48 px");
+    gui.options.change(Setting::TouchHotbarLift);
+    gui.options.change(Setting::TouchHotbarLift);
+    assert_eq!(gui.options.touch_hotbar_lift, 0);
+    assert_eq!(gui.options.label(Setting::TouchHotbarLift), "Hotbar Lift: Off");
+    gui.options.change(Setting::TouchHotbarSize);
+    assert_eq!(gui.options.touch_hotbar_size, 125);
+    assert_eq!(gui.options.label(Setting::TouchHotbarSize), "Hotbar Touch Size: 125%");
+}
+#[test]
 fn settings_menus_fit() {
     use crate::settings::Setting;
     let mut gui = Gui::new(true);

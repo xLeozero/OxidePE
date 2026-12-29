@@ -2,59 +2,78 @@
   <img src="assets/oxide-logo.png" alt="Oxide" width="420">
 </p>
 
-##
-**OxidePE** is a fork of the Oxide Client for Beta 1.7.3 aiming at older legacy android devices
+# OxidePE Android preview
 
+OxidePE is Karmatical's Android port of Oxide Client for Minecraft Beta 1.7.3.
+It runs on Android 4.4 through current phones, with 32-bit and 64-bit ARM
+libraries in one APK.
 
+This fork is a temporary staging area for Android preview builds by leozero
+while changes are merged into Karmatical's upstream project. Official releases
+come from [Karmatical/OxidePE](https://github.com/Karmatical/OxidePE).
 
 ## Download
 
-For the APKs check the
-[releases page](https://github.com/Karmatical/OxidePE/releases)
+Preview APKs are on the
+[releases page](https://github.com/xLeozero/OxidePE/releases) and are marked as
+pre-releases. They are rebuilt from the tested source snapshots and may be
+superseded when the changes are merged upstream.
 
-## Development (Linux)
+- Package: `com.oxide.client`
+- ABIs: `arm64-v8a` and `armeabi-v7a`; Android 4.4 (API 19) minimum
+- Preview APKs are signed with a project release key. If you installed an
+  earlier debug test build, uninstall it once before installing a preview.
 
-### Building the APK
+## What the Android work includes
 
-Requirements:
-- Rust with the Android targets (`rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`)
-- Android NDK r25c, set as `ANDROID_NDK_HOME` or `ANDROID_NDK_ROOT` (or installed under `$ANDROID_HOME/ndk`). The armeabi-v7a target is built at API 19, and NDK r26 and newer no longer ship API 19 toolchains.
-- Android SDK build-tools and a platform, set as `ANDROID_HOME` or `ANDROID_SDK_ROOT`
+- OpenSL ES audio, supported down to API 19.
+- Touch controls with a layout editor, Gameplay/Inventory views, Shift, Drop,
+  draggable hotbar, Hotbar Lift/Size and Auto Jump.
+- Opt-in Tap to Interact: tap to use/place, hold to mine, tap/hold to attack,
+  configurable walk zone and vanilla-server-compatible packets. See
+  `docs/TOUCH_INTERACTIONS.md`.
+- Lifecycle and rendering fixes: renderer rebuild on resume, chunk re-upload,
+  15-second background save/exit, shader and lighting fixes.
 
-Run from the project root:
-```bash
-./scripts/build-android.sh
-```
-
-The script builds `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`, aligns the
-libraries and signs `target/android/oxide-client-signed.apk` with a debug keystore.
-Uninstall any copy signed with a different key before installing a new build.
-
-### For testing in a physical device
-
-Setup:
-1. Clone this repository in your IDE
-2. Install **Android Debug Bridge (ADB)**
-3. Connect your mobile device through a **USB Port** in your computer
-4. Enable [**Developer Mode**](developer.android.com/studio/debug/dev-options) in your mobile device configuration
-5. Then, enable **Developer Options > USB Debugging**
-6. Start the **ADB** Server by running `adb start-server` in linux
-7. Check if your device is infact connected using `adb devices`. This should output a list of connected devices.
-
-Build and install:
-```bash
-./scripts/build-android.sh
-adb install -r target/android/oxide-client-signed.apk
-```
-
-If everything works, the device will have a new application installed.
+See [CHANGELOG.md](CHANGELOG.md) and `docs/releases/` for the per-version
+changes.
 
 ## Credits
 
-Oxide Client is not affiliated with Mojang or Microsoft. In-game credits for
-contributors, Rei's Minimap, Minecraft and its music are under
-**Options > Oxide Settings > Credits**.
+OxidePE was created and is maintained by Karmatical, with contributions from
+the OxidePE community; in-game credits are under **Options > Oxide Settings >
+Credits**. leozero contributes touch controls, audio, layout and Android
+platform fixes to OxidePE. Oxide Client is not affiliated with Mojang or
+Microsoft.
+
+## License
+
+GNU General Public License v3.0 (`LICENSE`). Source for each preview is
+available at its tagged commit and in the GitHub release source archives.
 
 > [!NOTE]
-> Development is AI-assisted, but the final product is reviewed and tested by experienced human programmers.
+> Development is AI-assisted, but behavior and releases are reviewed and tested
+> by the maintainer.
 
+## Building
+
+Requirements:
+
+- Rust with the Android targets (`rustup target add aarch64-linux-android armv7-linux-androideabi`)
+- Android NDK r25c for the API 19 `armeabi-v7a` target, and NDK r28c for arm64
+- Android SDK build-tools and a platform, via `ANDROID_HOME` or
+  `ANDROID_SDK_ROOT`
+
+```bash
+./scripts/build-android.sh
+```
+
+This builds and signs `target/android/oxide-client-signed.apk` with a debug
+keystore. Release signing uses `apksigner` with the project release key; debug
+builds should not be published.
+
+### Testing on a device
+
+1. Install Android Debug Bridge (ADB) and enable USB debugging.
+2. Connect the phone and check `adb devices`.
+3. Run `./scripts/build-android.sh` and `adb install -r target/android/oxide-client-signed.apk`.

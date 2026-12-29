@@ -1078,9 +1078,9 @@ fn username_is_edited_from_the_multiplayer_tab() {
     assert_eq!(gui.click(at, (320, 240)), Some(Action::EditUsername));
     gui.edit_username();
     gui.select_all();
-    gui.text("Vaxis");
+    gui.text("Alex");
     gui.finish_username(true);
-    assert_eq!(gui.options.username, "Vaxis");
+    assert_eq!(gui.options.username, "Alex");
     assert_eq!(gui.screen, Screen::Options);
     assert_eq!(gui.options_tab, MULTIPLAYER_TAB);
 }
@@ -1103,9 +1103,9 @@ fn username_is_also_in_the_multiplayer_menu() {
     assert_eq!(gui.screen, Screen::Multiplayer);
     gui.edit_username();
     gui.select_all();
-    gui.text("Vaxis");
+    gui.text("Alex");
     gui.finish_username(true);
-    assert_eq!(gui.options.username, "Vaxis");
+    assert_eq!(gui.options.username, "Alex");
     assert_eq!(gui.screen, Screen::Multiplayer);
 }
 #[test]
@@ -1127,6 +1127,25 @@ fn touch_shift_setting_is_in_oxide_options() {
     gui.options.change(Setting::TouchShift);
     assert_eq!(gui.options.touch_shift, crate::settings::ShiftMode::Toggle);
     assert_eq!(gui.options.label(Setting::TouchShift), "Touch Shift: Toggle");
+}
+#[test]
+fn auto_jump_setting_is_in_touch_options() {
+    use crate::settings::Setting;
+    let mut gui = Gui::new(true);
+    gui.open_options();
+    gui.options_category(TOUCH_TAB);
+    let row = buttons(&gui, 320., 240.)
+        .into_iter()
+        .find(|b| b.action == Action::Change(Setting::AutoJump))
+        .expect("Touch tab has the Auto Jump toggle");
+    assert_eq!(row.label, "Auto Jump: ON");
+    assert_eq!(
+        gui.click([row.rect[0] + 4., row.rect[1] + 4.], (320, 240)),
+        Some(Action::Change(Setting::AutoJump))
+    );
+    gui.options.change(Setting::AutoJump);
+    assert!(!gui.options.auto_jump);
+    assert_eq!(gui.options.label(Setting::AutoJump), "Auto Jump: OFF");
 }
 #[test]
 fn settings_menus_fit() {

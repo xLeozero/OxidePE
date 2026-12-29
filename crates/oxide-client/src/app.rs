@@ -341,6 +341,19 @@ impl App {
         Ok(())
     }
 
+    /// Whether a touch finger has been seen since the mouse was last used.
+    /// False on desktop builds that compile no touch input.
+    pub(super) fn touch_active(&self) -> bool {
+        #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+        {
+            self.touch.active
+        }
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        {
+            false
+        }
+    }
+
     /// Desktop Shift-click and the touch Shift modifier share the quick-transfer
     /// flag for inventory windows and the item browser. Defined here rather than
     /// in the touch module so the desktop build (which compiles no touch input)

@@ -627,6 +627,7 @@ fn options_rows(gui: &Gui) -> Vec<(String, Action)> {
             }
             TOUCH_TAB => {
                 add_setting(&mut rows, gui, Setting::TouchSensitivity);
+                add_setting(&mut rows, gui, Setting::AutoJump);
                 rows.push(("Change Layout...".into(), Action::TouchLayout));
             }
             SOUNDS_TAB => {

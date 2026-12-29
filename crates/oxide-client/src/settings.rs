@@ -133,6 +133,7 @@ pub enum Setting {
     DebugWatermark,
     F3Overlay,
     TouchShift,
+    AutoJump,
     DebugPerformance,
     DisableOsmCosmetics,
     MenuLogo,
@@ -554,6 +555,10 @@ pub struct Settings {
     pub username: String,
     pub f3_overlay: F3Mode,
     pub touch_shift: ShiftMode,
+    /// Android/touch: hop one-block obstacles instead of walking into them.
+    /// Only acts while a touch controls the movement, so desktop mouse/keyboard
+    /// movement is unchanged.
+    pub auto_jump: bool,
     pub minimap: bool,
     pub map_zoom: u8,
     pub map_corner: u8,
@@ -757,6 +762,7 @@ impl Default for Settings {
             username: "Player".into(),
             f3_overlay: F3Mode::Off,
             touch_shift: ShiftMode::Hold,
+            auto_jump: true,
             debug_performance: false,
             disable_osm_cosmetics: false,
             menu_logo: MenuLogo::Original,
@@ -1049,6 +1055,7 @@ impl Settings {
             DebugWatermark => format!("F3 Watermark: {}", on(self.debug_watermark)),
             F3Overlay => format!("F3 Overlay: {}", self.f3_overlay.label()),
             TouchShift => format!("Touch Shift: {}", self.touch_shift.label()),
+            AutoJump => format!("Auto Jump: {}", on(self.auto_jump)),
             Pet => format!("Pet: {}", self.pet.label()),
             PetAge => format!(
                 "Pet Age: {}",
@@ -1274,6 +1281,7 @@ impl Settings {
             DebugWatermark => self.debug_watermark = !self.debug_watermark,
             F3Overlay => self.f3_overlay = self.f3_overlay.next(),
             TouchShift => self.touch_shift = self.touch_shift.next(),
+            AutoJump => self.auto_jump = !self.auto_jump,
             Pet => self.pet = self.pet.next(),
             PetAge => self.pet_kitten = !self.pet_kitten,
             DebugPerformance => self.debug_performance = !self.debug_performance,
@@ -1515,6 +1523,7 @@ impl Settings {
         if let Some(v) = values.get("touch_shift") {
             s.touch_shift = ShiftMode::from_key(v);
         }
+        boolean!(auto_jump, "auto_jump");
         boolean!(pet_kitten, "pet_kitten");
         if let Some(v) = values.get("pet") {
             s.pet = crate::pet::Pet::from_key(v);
@@ -1740,6 +1749,7 @@ impl Settings {
         values.insert("username".into(), self.username.clone());
         values.insert("f3_overlay".into(), self.f3_overlay.key().into());
         values.insert("touch_shift".into(), self.touch_shift.key().into());
+        values.insert("auto_jump".into(), self.auto_jump.to_string());
         values.insert("pet".into(), self.pet.key().into());
         values.insert("pet_kitten".into(), self.pet_kitten.to_string());
         values.insert(

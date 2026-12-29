@@ -337,6 +337,8 @@ impl App {
                 strafe: (axis(KeyCode::KeyA, KeyCode::KeyD) + self.pad.strafe).clamp(-1., 1.),
                 jump: self.pad.jump || movement_keys.contains(&KeyCode::Space),
                 sneak: self.sneaking(),
+                // Touch-only: desktop keyboard/mouse movement keeps vanilla behaviour.
+                auto_jump: self.gui.options.auto_jump && self.touch_active(),
             }
         } else {
             player::Input::default()

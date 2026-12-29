@@ -52,8 +52,10 @@ enum Finger {
         started: web_time::Instant,
         split_done: bool,
     },
-    /// Chose a hotbar slot.
-    Hotbar,
+    /// Chose a hotbar slot; dragging across the strip changes the slot too.
+    Hotbar {
+        slot: u8,
+    },
 }
 
 #[derive(Default)]
@@ -181,6 +183,21 @@ impl Layout {
             .find(|(_, rect)| inside(at, *rect))
             .map(|(button, _)| *button)
     }
+
+    /// The hotbar is a thin strip at the screen's very bottom, where Android's
+    /// gesture inset steals touches. Let taps land in a taller invisible band
+    /// above it and let a finger slide along the strip to pick another slot;
+    /// the icon art itself stays where the HUD draws it.
+    fn hotbar_hit(&self) -> [f32; 4] {
+        let [x, y, w, h] = self.hotbar;
+        let side = 10. * self.unit;
+        let above = 30. * self.unit;
+        [x - side, y - above, w + 2. * side, h + above + 8. * self.unit]
+    }
+}
+
+fn hotbar_slot(at: [f32; 2], [x, _, w, _]: [f32; 4]) -> u8 {
+    ((at[0] - x) / (w / 9.)).floor().clamp(0., 8.) as u8
 }
 
 fn inside(at: [f32; 2], [x, y, w, h]: [f32; 4]) -> bool {
@@ -291,10 +308,10 @@ impl App {
         if !self.captured {
             self.capture(true);
         }
-        if inside(at, layout.hotbar) {
-            let slot = ((at[0] - layout.hotbar[0]) / (layout.hotbar[2] / 9.)).floor();
-            self.select_slot(slot.clamp(0., 8.) as u8);
-            self.touch.fingers.insert(id, Finger::Hotbar);
+        if inside(at, layout.hotbar_hit()) {
+            let slot = hotbar_slot(at, layout.hotbar);
+            self.select_slot(slot);
+            self.touch.fingers.insert(id, Finger::Hotbar { slot });
             return;
         }
         let stick = self
@@ -312,6 +329,13 @@ impl App {
 
     fn touch_move(&mut self, id: u64, to: [f32; 2]) {
         let unit = self.canvas_pixels_per_css();
+        let hotbar = self
+            .touch
+            .fingers
+            .get(&id)
+            .is_some_and(|finger| matches!(finger, Finger::Hotbar { .. }))
+            .then(|| self.touch_layout().hotbar);
+        let mut picked = None;
         match self.touch.fingers.get_mut(&id) {
             Some(Finger::Stick { origin, at }) => {
                 *at = to;
@@ -338,8 +362,22 @@ impl App {
                     self.camera.look(f64::from(dx) * factor, f64::from(dy) * factor);
                 }
             }
+            Some(Finger::Hotbar { slot }) => {
+                if let Some(hotbar) = hotbar {
+                    let next = hotbar_slot(to, hotbar);
+                    if next != *slot {
+                        *slot = next;
+                        picked = Some(next);
+                    }
+                }
+            }
             Some(Finger::Pointer { .. }) => self.cursor_moved(to.map(f64::from).into()),
             _ => {}
+        }
+        if let Some(slot) = picked
+            && self.touch_in_game()
+        {
+            self.select_slot(slot);
         }
     }
 

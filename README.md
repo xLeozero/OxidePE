@@ -16,8 +16,8 @@ come from [Karmatical/OxidePE](https://github.com/Karmatical/OxidePE).
 
 Preview APKs are on the
 [releases page](https://github.com/xLeozero/OxidePE/releases) and are marked as
-pre-releases. The latest preview is **1.0.0** (final R11 revision); older
-previews remain available for history.
+pre-releases. The latest preview is **1.1.0** (R12 revision); older previews
+remain available for history.
 
 - Package: `com.oxide.client`
 - ABIs: `arm64-v8a` and `armeabi-v7a`; Android 4.4 (API 19) minimum
@@ -31,7 +31,13 @@ previews remain available for history.
   with Gameplay/Inventory/Walk Zone/Minimap views; Shift, Drop, draggable
   hotbar, Hotbar Lift/Size and Auto Jump. See `docs/TOUCH_INTERACTIONS.md`.
 - Custom texture pack **Import Pack...** and **Manage...** using Android's
-  system file picker; no new storage permission.
+  system file picker; no new storage permission. User data lives in the
+  accessible app folder `Android/data/com.oxide.client/files/`, with automatic
+  migration from R11 storage.
+- **Import World...** / **Export World...** ZIP backups via the system file
+  picker; works with R12 exports, R11 worlds and zipped Beta 1.7.3 Java worlds.
+- Android skins and capes through system HTTPS for singleplayer and
+  multiplayer; compass and clock animate correctly.
 - Movable minimap (default off; Change Layout > Minimap) and F3 overlay modes
   (Off, FPS only, Coordinates only, FPS + Coordinates, Full).
 - Server list over Android's system HTTPS; multiplayer uses vanilla Beta

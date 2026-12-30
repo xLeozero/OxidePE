@@ -2,7 +2,24 @@
 
 Temporary Android preview builds for OxidePE. Versions continue from the
 upstream `v1.1.1_PE0.2.0` base; previews start at `0.2.1`, followed by the
-final R11 revision as `1.0.0`. Detailed notes are in `docs/releases/`.
+final R11 revision as `1.0.0` and R12 as `1.1.0`. Detailed notes are in
+`docs/releases/`.
+
+## 1.1.0
+
+R12 revision:
+
+- User data now lives under `Android/data/com.oxide.client/files/` (no storage
+  permission); missing R11 data is migrated automatically on first start.
+- Single-player **Import World...** and **Export World...** ZIP backups using
+  the system file picker; accepts R12 exports, R11 layouts and Beta 1.7.3 Java
+  world ZIPs.
+- Android skins and capes load over system HTTPS for singleplayer and
+  multiplayer; compass and clock animate in inventory and held views.
+- Texture pack import fixed: all `OxideActivity` inner classes are included in
+  `classes.dex`; packs live under the accessible app folder.
+- First-run multiplayer username welcome for the default `Player` name.
+- Host tests: 738 passed, 0 failed, 109 ignored.
 
 ## 1.0.0
 

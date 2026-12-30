@@ -1,16 +1,39 @@
 # Changelog
 
 Temporary Android preview builds for OxidePE. Versions continue from the
-upstream `v1.1.1_PE0.2.0` base; previews start at `0.2.1`. Detailed notes are
-in `docs/releases/`.
+upstream `v1.1.1_PE0.2.0` base; previews start at `0.2.1`, followed by the
+final R11 revision as `1.0.0`. Detailed notes are in `docs/releases/`.
+
+## 1.0.0
+
+Final R11 revision:
+
+- Custom texture pack **Import Pack...** via Android's system picker and
+  **Manage...** with Delete; no new storage permission.
+- Minimap renders independently of F3, samples the full texture correctly,
+  defaults off, and can be dragged from Change Layout > Minimap.
+- F3 modes: Off, FPS only, Coordinates only, FPS + Coordinates, Full; FPS and
+  coordinates share one line with a fixed coordinate column.
+- Tap to Interact is the default Touch Mode; held mining/attacks follow the
+  finger; panning during a hold has no dead zone.
+- Camera Drag Sensitivity 0.00–2.00 (default 1.00); options reorganized;
+  Auto Jump diagonal wall-angle fix.
+- Android server list uses system HTTPS; no bundled TLS.
+- Credits: OxidePE Android Port by Karmatical & Leozero (approved by
+  Karmatical).
+- Title screen buttons renamed to Multiplayer, Single-player and Options.
+- Background exit now finishes and removes the task after the 15-second
+  grace period, so reopening from the launcher cold-starts cleanly.
+- `classes.dex` includes all `OxideActivity` inner classes (picker, copy and
+  quit runnables).
 
 ## 0.2.10
 
 - Fixed Tap to Interact mob attacks (target set before the attack press).
-- Fixed mining stopping when the finger moved: hold-drag pans the camera while
-  mining stays active; sticky target then centre-aim retarget after a break.
+- Fixed mining stopping when the finger moved; hold-drag pans while mining
+  stays active; sticky target changes after a break.
 - Added configurable bottom-left Walk Zone (default 40% x 50%) with Touch
-  sliders and a Change Layout -> Walk Zone editor.
+  sliders and a Change Layout > Walk Zone editor.
 - Completed right-click entity/air interactions and documented the full
   interaction manifest in `docs/TOUCH_INTERACTIONS.md`.
 - Host tests: 733 passed, 0 failed, 109 ignored.

@@ -16,8 +16,8 @@ come from [Karmatical/OxidePE](https://github.com/Karmatical/OxidePE).
 
 Preview APKs are on the
 [releases page](https://github.com/xLeozero/OxidePE/releases) and are marked as
-pre-releases. They are rebuilt from the tested source snapshots and may be
-superseded when the changes are merged upstream.
+pre-releases. The latest preview is **1.0.0** (final R11 revision); older
+previews remain available for history.
 
 - Package: `com.oxide.client`
 - ABIs: `arm64-v8a` and `armeabi-v7a`; Android 4.4 (API 19) minimum
@@ -26,12 +26,16 @@ superseded when the changes are merged upstream.
 
 ## What the Android work includes
 
-- OpenSL ES audio, supported down to API 19.
-- Touch controls with a layout editor, Gameplay/Inventory views, Shift, Drop,
-  draggable hotbar, Hotbar Lift/Size and Auto Jump.
-- Opt-in Tap to Interact: tap to use/place, hold to mine, tap/hold to attack,
-  configurable walk zone and vanilla-server-compatible packets. See
-  `docs/TOUCH_INTERACTIONS.md`.
+- OpenSL ES audio down to API 19.
+- Touch Mode: Tap to Interact by default, Crosshair selectable; layout editor
+  with Gameplay/Inventory/Walk Zone/Minimap views; Shift, Drop, draggable
+  hotbar, Hotbar Lift/Size and Auto Jump. See `docs/TOUCH_INTERACTIONS.md`.
+- Custom texture pack **Import Pack...** and **Manage...** using Android's
+  system file picker; no new storage permission.
+- Movable minimap (default off; Change Layout > Minimap) and F3 overlay modes
+  (Off, FPS only, Coordinates only, FPS + Coordinates, Full).
+- Server list over Android's system HTTPS; multiplayer uses vanilla Beta
+  1.7.3 packets.
 - Lifecycle and rendering fixes: renderer rebuild on resume, chunk re-upload,
   15-second background save/exit, shader and lighting fixes.
 
@@ -60,6 +64,7 @@ available at its tagged commit and in the GitHub release source archives.
 Requirements:
 
 - Rust with the Android targets (`rustup target add aarch64-linux-android armv7-linux-androideabi`)
+- A JDK (`javac`) for the small Storage Access Framework activity
 - Android NDK r25c for the API 19 `armeabi-v7a` target, and NDK r28c for arm64
 - Android SDK build-tools and a platform, via `ANDROID_HOME` or
   `ANDROID_SDK_ROOT`

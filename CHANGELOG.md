@@ -2,8 +2,24 @@
 
 Temporary Android preview builds for OxidePE. Versions continue from the
 upstream `v1.1.1_PE0.2.0` base; previews start at `0.2.1`, followed by the
-final R11 revision as `1.0.0`, R12 as `1.1.0` and R13 as `1.2.0`. Detailed
-notes are in `docs/releases/`.
+final R11 revision as `1.0.0`, R12 as `1.1.0`, R13 as `1.2.0` and R14 as
+`1.3.0`. Detailed notes are in `docs/releases/`.
+
+## 1.3.0
+
+R14 revision:
+
+- Optional Bedrock-style touch circle overlay (off by default): ring at the
+  world-touch finger, fades 180 ms after release, fills with block-breaking
+  progress, and scales with GUI size.
+- Touch Circle settings row in the Touch tab with a checkbox toggle and wrench
+  for a live preview; Circle Size (50-200%), Circle Opacity (25-100%) and
+  Default button, persisted and clamped on load.
+- First-run multiplayer username prompt fixes: dismissal marker stored in
+  app-private Android storage; username editor opens empty and rejects the
+  default `Player` name.
+- Improved input-queue teardown crash fix for relaunch (`android-activity`).
+- Host tests: 752 passed, 0 failed, 109 ignored.
 
 ## 1.2.0
 

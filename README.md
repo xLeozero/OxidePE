@@ -14,11 +14,11 @@ come from [Karmatical/OxidePE](https://github.com/Karmatical/OxidePE).
 
 ## Download
 
-**[Download latest preview — OxidePE 1.2.0 for Android (arm64 + armv7)](https://github.com/xLeozero/OxidePE/releases/download/v1.2.0/OxidePE-v1.2.0-android-arm64-armv7.apk)**  
-[Release notes](https://github.com/xLeozero/OxidePE/releases/tag/v1.2.0) · [All releases](https://github.com/xLeozero/OxidePE/releases)
+**[Download latest preview — OxidePE 1.3.0 for Android (arm64 + armv7)](https://github.com/xLeozero/OxidePE/releases/download/v1.3.0/OxidePE-v1.3.0-android-arm64-armv7.apk)**  
+[Release notes](https://github.com/xLeozero/OxidePE/releases/tag/v1.3.0) · [All releases](https://github.com/xLeozero/OxidePE/releases)
 
 Preview APKs are on the [releases page](https://github.com/xLeozero/OxidePE/releases)
-and are marked as pre-releases. The latest preview is **1.2.0** (R13 revision);
+and are marked as pre-releases. The latest preview is **1.3.0** (R14 revision);
 older previews remain available for history.
 
 - Package: `com.oxide.client`
@@ -43,6 +43,9 @@ older previews remain available for history.
 - Texture-pack UI atlas layers capped at 512 px on Android; inventory drag
   splitting, armor shift-click, a Single touch button, and the activity
   teardown crash fix.
+- Optional Bedrock-style touch circle overlay (off by default) with Touch
+  Circle settings and live preview; first-run username prompt fixes; improved
+  input-queue teardown crash fix for relaunch.
 - Movable minimap (default off; Change Layout > Minimap) and F3 overlay modes
   (Off, FPS only, Coordinates only, FPS + Coordinates, Full).
 - Server list over Android's system HTTPS; multiplayer uses vanilla Beta

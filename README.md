@@ -14,10 +14,12 @@ come from [Karmatical/OxidePE](https://github.com/Karmatical/OxidePE).
 
 ## Download
 
-Preview APKs are on the
-[releases page](https://github.com/xLeozero/OxidePE/releases) and are marked as
-pre-releases. The latest preview is **1.1.0** (R12 revision); older previews
-remain available for history.
+**[Download latest preview — OxidePE 1.2.0 for Android (arm64 + armv7)](https://github.com/xLeozero/OxidePE/releases/download/v1.2.0/OxidePE-v1.2.0-android-arm64-armv7.apk)**  
+[Release notes](https://github.com/xLeozero/OxidePE/releases/tag/v1.2.0) · [All releases](https://github.com/xLeozero/OxidePE/releases)
+
+Preview APKs are on the [releases page](https://github.com/xLeozero/OxidePE/releases)
+and are marked as pre-releases. The latest preview is **1.2.0** (R13 revision);
+older previews remain available for history.
 
 - Package: `com.oxide.client`
 - ABIs: `arm64-v8a` and `armeabi-v7a`; Android 4.4 (API 19) minimum
@@ -38,6 +40,9 @@ remain available for history.
   picker; works with R12 exports, R11 worlds and zipped Beta 1.7.3 Java worlds.
 - Android skins and capes through system HTTPS for singleplayer and
   multiplayer; compass and clock animate correctly.
+- Texture-pack UI atlas layers capped at 512 px on Android; inventory drag
+  splitting, armor shift-click, a Single touch button, and the activity
+  teardown crash fix.
 - Movable minimap (default off; Change Layout > Minimap) and F3 overlay modes
   (Off, FPS only, Coordinates only, FPS + Coordinates, Full).
 - Server list over Android's system HTTPS; multiplayer uses vanilla Beta

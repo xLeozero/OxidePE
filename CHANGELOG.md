@@ -2,8 +2,21 @@
 
 Temporary Android preview builds for OxidePE. Versions continue from the
 upstream `v1.1.1_PE0.2.0` base; previews start at `0.2.1`, followed by the
-final R11 revision as `1.0.0` and R12 as `1.1.0`. Detailed notes are in
-`docs/releases/`.
+final R11 revision as `1.0.0`, R12 as `1.1.0` and R13 as `1.2.0`. Detailed
+notes are in `docs/releases/`.
+
+## 1.2.0
+
+R13 revision:
+
+- Texture-pack UI atlas layers capped at 512 px on Android (1024 desktop)
+  while loading and normalizing; large packs no longer exhaust memory.
+- Inventory drag splitting, armor shift-click equip/unequip, and a Single
+  touch button (movable; acts as right-click while held).
+- Title screen: Singleplayer label and Revision 13 indicator.
+- Activity teardown crash fix: stale InputQueue cleared when the native thread
+  is not running.
+- Host tests: 743 passed, 0 failed, 109 ignored.
 
 ## 1.1.0
 

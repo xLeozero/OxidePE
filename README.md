@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/oxide-logo.png" alt="Oxide" width="420">
+  <img src="assets/oxidepe-logo.png" alt="OxidePE — Oxide Pocket Edition" width="560">
 </p>
 
 # OxidePE Android preview
